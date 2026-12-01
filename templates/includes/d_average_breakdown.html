@@ -41,11 +41,11 @@
                         <th class="py-2.5 px-3 w-12 text-center">#</th>
                         <th class="py-2.5 px-3 min-w-[140px]">Asana Code & Name</th>
                         <th class="py-2.5 px-3 w-14 text-center">BV</th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D1</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D2</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D3</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D4</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D5</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
+                        <th class="py-2.5 px-3 min-w-[85px] text-right"><span class="block text-slate-800">D1</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">{% if score_calc.is_pair %}P1 / P2 / score{% else %}marks / &times;bv{% endif %}</span></th>
+                        <th class="py-2.5 px-3 min-w-[85px] text-right"><span class="block text-slate-800">D2</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">{% if score_calc.is_pair %}P1 / P2 / score{% else %}marks / &times;bv{% endif %}</span></th>
+                        <th class="py-2.5 px-3 min-w-[85px] text-right"><span class="block text-slate-800">D3</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">{% if score_calc.is_pair %}P1 / P2 / score{% else %}marks / &times;bv{% endif %}</span></th>
+                        <th class="py-2.5 px-3 min-w-[85px] text-right"><span class="block text-slate-800">D4</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">{% if score_calc.is_pair %}P1 / P2 / score{% else %}marks / &times;bv{% endif %}</span></th>
+                        <th class="py-2.5 px-3 min-w-[85px] text-right"><span class="block text-slate-800">D5</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">{% if score_calc.is_pair %}P1 / P2 / score{% else %}marks / &times;bv{% endif %}</span></th>
                         <th class="py-2.5 px-3 w-28 text-center bg-sky-50/60 border-l border-r border-sky-100">Time Judge</th>
                         <th class="py-2.5 px-3 w-28 text-center bg-amber-50/60">Evaluator</th>
                     </tr>
@@ -74,44 +74,109 @@
                             {{ row.bv }}
                         </td>
                         <td class="py-2.5 px-3 text-right font-mono">
+                            {% if score_calc.is_pair %}
+                            <div class="text-[10px] leading-tight space-y-0.5">
+                                <div><span class="text-teal-700 font-bold">P1:</span> <span class="font-bold text-slate-800">{{ row.d1_p1|stringformat:".2f" }}</span></div>
+                                <div><span class="text-purple-700 font-bold">P2:</span> <span class="font-bold text-slate-800">{{ row.d1_p2|stringformat:".2f" }}</span></div>
+                                {% if score_calc.is_artistic_pair and row.d1_form %}
+                                <div><span class="text-amber-700 font-bold">Form:</span> <span class="font-bold text-slate-800">{{ row.d1_form|stringformat:".2f" }}</span></div>
+                                {% endif %}
+                                <div class="border-t border-slate-200 pt-0.5 font-bold text-teal-800" title="Effective Item Score">
+                                    {% if row.is_invalid %}0.000{% else %}{{ row.d1|stringformat:".3f" }}{% endif %}
+                                </div>
+                            </div>
+                            {% else %}
                             <span class="text-xs font-black block {% if row.d1_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
                                 {{ row.d1_exec|default:row.d1_raw|stringformat:".2f" }}
                             </span>
                             <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
                                 {% if row.is_invalid %}0.000{% else %}{{ row.d1|stringformat:".3f" }}{% endif %}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right font-mono">
+                            {% if score_calc.is_pair %}
+                            <div class="text-[10px] leading-tight space-y-0.5">
+                                <div><span class="text-teal-700 font-bold">P1:</span> <span class="font-bold text-slate-800">{{ row.d2_p1|stringformat:".2f" }}</span></div>
+                                <div><span class="text-purple-700 font-bold">P2:</span> <span class="font-bold text-slate-800">{{ row.d2_p2|stringformat:".2f" }}</span></div>
+                                {% if score_calc.is_artistic_pair and row.d2_form %}
+                                <div><span class="text-amber-700 font-bold">Form:</span> <span class="font-bold text-slate-800">{{ row.d2_form|stringformat:".2f" }}</span></div>
+                                {% endif %}
+                                <div class="border-t border-slate-200 pt-0.5 font-bold text-teal-800" title="Effective Item Score">
+                                    {% if row.is_invalid %}0.000{% else %}{{ row.d2|stringformat:".3f" }}{% endif %}
+                                </div>
+                            </div>
+                            {% else %}
                             <span class="text-xs font-black block {% if row.d2_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
                                 {{ row.d2_exec|default:row.d2_raw|stringformat:".2f" }}
                             </span>
                             <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
                                 {% if row.is_invalid %}0.000{% else %}{{ row.d2|stringformat:".3f" }}{% endif %}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right font-mono">
+                            {% if score_calc.is_pair %}
+                            <div class="text-[10px] leading-tight space-y-0.5">
+                                <div><span class="text-teal-700 font-bold">P1:</span> <span class="font-bold text-slate-800">{{ row.d3_p1|stringformat:".2f" }}</span></div>
+                                <div><span class="text-purple-700 font-bold">P2:</span> <span class="font-bold text-slate-800">{{ row.d3_p2|stringformat:".2f" }}</span></div>
+                                {% if score_calc.is_artistic_pair and row.d3_form %}
+                                <div><span class="text-amber-700 font-bold">Form:</span> <span class="font-bold text-slate-800">{{ row.d3_form|stringformat:".2f" }}</span></div>
+                                {% endif %}
+                                <div class="border-t border-slate-200 pt-0.5 font-bold text-teal-800" title="Effective Item Score">
+                                    {% if row.is_invalid %}0.000{% else %}{{ row.d3|stringformat:".3f" }}{% endif %}
+                                </div>
+                            </div>
+                            {% else %}
                             <span class="text-xs font-black block {% if row.d3_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
                                 {{ row.d3_exec|default:row.d3_raw|stringformat:".2f" }}
                             </span>
                             <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
                                 {% if row.is_invalid %}0.000{% else %}{{ row.d3|stringformat:".3f" }}{% endif %}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right font-mono">
+                            {% if score_calc.is_pair %}
+                            <div class="text-[10px] leading-tight space-y-0.5">
+                                <div><span class="text-teal-700 font-bold">P1:</span> <span class="font-bold text-slate-800">{{ row.d4_p1|stringformat:".2f" }}</span></div>
+                                <div><span class="text-purple-700 font-bold">P2:</span> <span class="font-bold text-slate-800">{{ row.d4_p2|stringformat:".2f" }}</span></div>
+                                {% if score_calc.is_artistic_pair and row.d4_form %}
+                                <div><span class="text-amber-700 font-bold">Form:</span> <span class="font-bold text-slate-800">{{ row.d4_form|stringformat:".2f" }}</span></div>
+                                {% endif %}
+                                <div class="border-t border-slate-200 pt-0.5 font-bold text-teal-800" title="Effective Item Score">
+                                    {% if row.is_invalid %}0.000{% else %}{{ row.d4|stringformat:".3f" }}{% endif %}
+                                </div>
+                            </div>
+                            {% else %}
                             <span class="text-xs font-black block {% if row.d4_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
                                 {{ row.d4_exec|default:row.d4_raw|stringformat:".2f" }}
                             </span>
                             <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
                                 {% if row.is_invalid %}0.000{% else %}{{ row.d4|stringformat:".3f" }}{% endif %}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right font-mono">
+                            {% if score_calc.is_pair %}
+                            <div class="text-[10px] leading-tight space-y-0.5">
+                                <div><span class="text-teal-700 font-bold">P1:</span> <span class="font-bold text-slate-800">{{ row.d5_p1|stringformat:".2f" }}</span></div>
+                                <div><span class="text-purple-700 font-bold">P2:</span> <span class="font-bold text-slate-800">{{ row.d5_p2|stringformat:".2f" }}</span></div>
+                                {% if score_calc.is_artistic_pair and row.d5_form %}
+                                <div><span class="text-amber-700 font-bold">Form:</span> <span class="font-bold text-slate-800">{{ row.d5_form|stringformat:".2f" }}</span></div>
+                                {% endif %}
+                                <div class="border-t border-slate-200 pt-0.5 font-bold text-teal-800" title="Effective Item Score">
+                                    {% if row.is_invalid %}0.000{% else %}{{ row.d5|stringformat:".3f" }}{% endif %}
+                                </div>
+                            </div>
+                            {% else %}
                             <span class="text-xs font-black block {% if row.d5_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
                                 {{ row.d5_exec|default:row.d5_raw|stringformat:".2f" }}
                             </span>
                             <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
                                 {% if row.is_invalid %}0.000{% else %}{{ row.d5|stringformat:".3f" }}{% endif %}
                             </span>
+                            {% endif %}
                         </td>
                         <!-- Time Judge column -->
                         <td class="py-2.5 px-3 text-center bg-sky-50/40 border-l border-r border-sky-100 font-sans">

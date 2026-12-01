@@ -1044,10 +1044,14 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
 
         def _get_item_marks(itm):
             if not itm:
-                return Decimal('0.000'), Decimal('0.000'), Decimal('0.00')
+                return Decimal('0.000'), Decimal('0.000'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00')
             # Given raw score (posture + stability + time) * bv
             raw = Decimal('0.000')
             exec_mark = itm.execution_score if itm.execution_score > Decimal('0.00') else Decimal('0.00')
+            p1_mark = itm.chest_a_execution if itm.chest_a_execution > Decimal('0.00') else Decimal('0.00')
+            p2_mark = itm.chest_b_execution if itm.chest_b_execution > Decimal('0.00') else Decimal('0.00')
+            formation_mark = itm.formation_score if itm.formation_score > Decimal('0.00') else Decimal('0.00')
+
             if itm.raw_item_score > Decimal('0.000'):
                 raw = itm.raw_item_score
             elif itm.posture_score > Decimal('0.00') or itm.stability_score > Decimal('0.00'):
@@ -1057,7 +1061,7 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
             else:
                 raw = itm.effective_item_score
             eff = itm.effective_item_score
-            return quantize_score(raw), quantize_score(eff), exec_mark
+            return quantize_score(raw), quantize_score(eff), exec_mark, p1_mark, p2_mark, formation_mark
 
         d1_itm = items_by_role_seq.get(('D1_JUDGE', seq))
         d2_itm = items_by_role_seq.get(('D2_JUDGE', seq))
@@ -1065,23 +1069,39 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         d4_itm = items_by_role_seq.get(('D4_JUDGE', seq))
         d5_itm = items_by_role_seq.get(('D5_JUDGE', seq))
 
-        d1_raw, d1_val, d1_exec = _get_item_marks(d1_itm)
-        d2_raw, d2_val, d2_exec = _get_item_marks(d2_itm)
-        d3_raw, d3_val, d3_exec = _get_item_marks(d3_itm)
-        d4_raw, d4_val, d4_exec = _get_item_marks(d4_itm)
-        d5_raw, d5_val, d5_exec = _get_item_marks(d5_itm)
+        d1_raw, d1_val, d1_exec, d1_p1, d1_p2, d1_form = _get_item_marks(d1_itm)
+        d2_raw, d2_val, d2_exec, d2_p1, d2_p2, d2_form = _get_item_marks(d2_itm)
+        d3_raw, d3_val, d3_exec, d3_p1, d3_p2, d3_form = _get_item_marks(d3_itm)
+        d4_raw, d4_val, d4_exec, d4_p1, d4_p2, d4_form = _get_item_marks(d4_itm)
+        d5_raw, d5_val, d5_exec, d5_p1, d5_p2, d5_form = _get_item_marks(d5_itm)
         image_url = decl.image_url if decl and hasattr(decl, 'image_url') and decl.image_url else (decl.declared_asana.image_url if decl and getattr(decl, 'declared_asana', None) and hasattr(decl.declared_asana, 'image_url') else '')
 
         # Time judge & Evaluator details for this sequence (checked across draft and submitted sheets)
         time_itm = items_by_role_seq.get(('TIME_JUDGE', seq))
         time_itm_2 = items_by_role_seq.get(('TIME_JUDGE_2', seq))
         eval_itm = items_by_role_seq.get(('EVALUATOR', seq)) or items_by_role_seq.get(('EVALUATOR_1', seq))
+        eval2_itm = items_by_role_seq.get(('EVALUATOR_2', seq))
 
         time_hold = time_itm.hold_duration_seconds if time_itm else None
         time_hold_2 = time_itm_2.hold_duration_seconds if time_itm_2 else None
         time_contrib = time_itm.timing_contribution if time_itm else (time_itm_2.timing_contribution if time_itm_2 else None)
-        is_eval_valid = eval_itm.is_valid if eval_itm else True
-        eval_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
+        
+        is_eval1_valid = eval_itm.is_valid if eval_itm else True
+        eval1_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
+        is_eval2_valid = eval2_itm.is_valid if eval2_itm else True
+        eval2_reason = eval2_itm.invalid_reason if (eval2_itm and not eval2_itm.is_valid) else ""
+
+        if is_artistic_pair:
+            is_eval_valid = is_eval1_valid and is_eval2_valid
+            reasons = []
+            if not is_eval1_valid:
+                reasons.append(f"P1 (Eval 1): {eval1_reason or 'Invalid'}")
+            if not is_eval2_valid:
+                reasons.append(f"P2 (Eval 2): {eval2_reason or 'Invalid'}")
+            eval_reason = "; ".join(reasons)
+        else:
+            is_eval_valid = eval_itm.is_valid if eval_itm else True
+            eval_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
 
         all_d_at_seq = [d1_val, d2_val, d3_val, d4_val]
         if confirmed_d_count >= 5:
@@ -1109,18 +1129,33 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
             'd1': d1_val,
             'd1_raw': d1_raw,
             'd1_exec': d1_exec,
+            'd1_p1': d1_p1,
+            'd1_p2': d1_p2,
+            'd1_form': d1_form,
             'd2': d2_val,
             'd2_raw': d2_raw,
             'd2_exec': d2_exec,
+            'd2_p1': d2_p1,
+            'd2_p2': d2_p2,
+            'd2_form': d2_form,
             'd3': d3_val,
             'd3_raw': d3_raw,
             'd3_exec': d3_exec,
+            'd3_p1': d3_p1,
+            'd3_p2': d3_p2,
+            'd3_form': d3_form,
             'd4': d4_val,
             'd4_raw': d4_raw,
             'd4_exec': d4_exec,
+            'd4_p1': d4_p1,
+            'd4_p2': d4_p2,
+            'd4_form': d4_form,
             'd5': d5_val,
             'd5_raw': d5_raw,
             'd5_exec': d5_exec,
+            'd5_p1': d5_p1,
+            'd5_p2': d5_p2,
+            'd5_form': d5_form,
             'time_hold': time_hold,
             'time_hold_2': time_hold_2,
             'time_contrib': time_contrib,
@@ -1313,6 +1348,9 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         'championship': championship,
         'event_type': event_type,
         'is_traditional': is_traditional,
+        'is_artistic_pair': is_artistic_pair,
+        'is_rhythmic_pair': is_rhythmic_pair,
+        'is_pair': is_artistic_pair or is_rhythmic_pair,
         'confirmed_d_count': confirmed_d_count,
         'seat_status': seat_status,
         'missing_seats': missing_seats,

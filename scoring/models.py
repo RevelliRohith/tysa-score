@@ -116,8 +116,8 @@ class AsanaScoreItem(models.Model):
     submitted_at = models.DateTimeField(null=True, blank=True)
     
     # Traditional inputs (Posture max 6.0, Stability max 2.0, Timing contrib read-only max 2.0)
-    posture_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
-    stability_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    posture_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
+    stability_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     timing_contribution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
 
     # Optional detailed execution fields for Traditional (Accuracy /4, Mounting /2, Stability /1, Grace /1)
@@ -127,15 +127,15 @@ class AsanaScoreItem(models.Model):
     detailed_grace = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     
     # Artistic Single & Rhythmic inputs
-    execution_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    execution_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     base_value = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.80'))
     
     # Artistic Pair inputs (Chest A, Chest B, Pair Formation)
-    chest_a_execution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    chest_a_execution = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     chest_a_bv = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1.00'))
-    chest_b_execution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    chest_b_execution = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     chest_b_bv = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1.00'))
-    formation_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    formation_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     
     # Time Judge inputs
     hold_duration_seconds = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'))

@@ -37,7 +37,7 @@
 
 {% block content %}
 {% include 'scoring/interruption_banner.html' %}
-<div class="w-full max-w-[1720px] mx-auto scoring-page-container space-y-2.5">
+<div class="w-full scoring-page-container space-y-2">
     
     <!-- ======================================================================== -->
     <!-- 1. COMPACT HEADER BAR (Chest Number, Event, Round, Judge Info, Progress) -->
@@ -218,18 +218,34 @@
                             <span class="text-[11px] font-bold text-teal-700">Multiples of 0.25 only (e.g. 7.25, 7.50, 7.75, 8.00)</span>
                         </div>
 
-                        <!-- Editable execution marks input -->
-                        <div class="relative">
-                            <input type="number" 
-                                   step="0.25" 
-                                   min="0" 
-                                   max="10" 
-                                   id="executionMarksInput"
-                                   value="{{ current_item.score_item.execution_score }}"
-                                   placeholder="0.00"
-                                   autocomplete="off"
-                                   class="w-full text-3xl font-black text-center py-2.5 px-4 bg-white border-2 border-slate-300 rounded-xl outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/10 text-slate-900 font-mono transition"
-                                   {% if is_locked %}disabled{% endif %}>
+                        <!-- Editable execution marks input with +/- 0.25 stepper -->
+                        <div class="relative flex items-center gap-2">
+                            <button type="button" 
+                                    id="btnExecDec"
+                                    onclick="TYSAQuarterInput.step(executionInput, -0.25, 0, 10, onExecutionStepChange)" 
+                                    class="w-12 h-12 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border-2 border-slate-300 hover:border-slate-400 rounded-xl font-black text-2xl text-slate-700 shadow-xs transition select-none disabled:opacity-40 disabled:cursor-not-allowed"
+                                    {% if is_locked %}disabled{% endif %}
+                                    title="Decrease score by 0.25">
+                                −
+                            </button>
+                            <div class="relative flex-1">
+                                <input type="text" 
+                                       inputmode="decimal"
+                                       id="executionMarksInput"
+                                       value="{% if current_item.score_item.execution_score is not None %}{{ current_item.score_item.execution_score }}{% endif %}"
+                                       placeholder="Enter score"
+                                       autocomplete="off"
+                                       class="w-full text-3xl font-black text-center py-2 px-4 bg-white border-2 border-slate-300 rounded-xl outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/10 text-slate-900 font-mono transition placeholder:text-slate-400 placeholder:text-xl placeholder:font-normal"
+                                       {% if is_locked %}disabled{% endif %}>
+                            </div>
+                            <button type="button" 
+                                    id="btnExecInc"
+                                    onclick="TYSAQuarterInput.step(executionInput, 0.25, 0, 10, onExecutionStepChange)" 
+                                    class="w-12 h-12 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border-2 border-slate-300 hover:border-slate-400 rounded-xl font-black text-2xl text-slate-700 shadow-xs transition select-none disabled:opacity-40 disabled:cursor-not-allowed"
+                                    {% if is_locked %}disabled{% endif %}
+                                    title="Increase score by 0.25">
+                                +
+                            </button>
                         </div>
 
                         <!-- Quick Mark Selector Pills -->
@@ -505,8 +521,8 @@ function renderActiveAsana() {
     }
 
     // Execution Input: Retain entered score or show empty if unscored
-    if (asana.is_completed) {
-        executionInput.value = asana.exec.toFixed(2);
+    if (asana.is_completed && asana.exec !== null && asana.exec !== undefined) {
+        executionInput.value = Number(asana.exec).toFixed(2);
     } else {
         executionInput.value = '';
     }
@@ -555,7 +571,7 @@ function renderPreviewCards() {
             }
 
             if (execSpan) {
-                execSpan.textContent = item.is_completed ? item.exec.toFixed(2) : '--';
+                execSpan.textContent = (item.is_completed && item.exec !== null && item.exec !== undefined) ? Number(item.exec).toFixed(2) : '--';
             }
         }
 
@@ -590,7 +606,12 @@ function updateEffectiveScoreDisplay(asana) {
         asana.eff = 0.0;
         return;
     }
-    const eff = (asana.exec * asana.bv);
+    if (asana.exec === null || asana.exec === undefined) {
+        activeEffectiveScoreDisplay.textContent = '0.000';
+        asana.eff = 0.0;
+        return;
+    }
+    const eff = (Number(asana.exec) * asana.bv);
     asana.eff = parseFloat(eff.toFixed(3));
     activeEffectiveScoreDisplay.textContent = asana.eff.toFixed(3);
 }
@@ -603,11 +624,12 @@ executionInput.addEventListener('input', function() {
 
     if (rawVal.trim() === '') {
         asana.is_completed = false;
-        asana.exec = 0;
+        asana.exec = null;
         asana.eff = 0;
         activeEffectiveScoreDisplay.textContent = '0.000';
         renderPreviewCards();
         setSavingState('ready');
+        triggerDebouncedSave();
         return;
     }
 
@@ -633,23 +655,32 @@ executionInput.addEventListener('input', function() {
 // Format to multiple of 0.25 on blur without resetting input
 executionInput.addEventListener('blur', function() {
     let rawVal = this.value;
-    if (rawVal.trim() !== '') {
-        let val = parseFloat(rawVal);
-        if (!isNaN(val)) {
-            if (val < 0) val = 0;
-            if (val > 10) val = 10;
-            // Snap to nearest 0.25 multiple
-            val = Math.round(val * 4) / 4;
-            this.value = val.toFixed(2);
-            const asana = getAsana(currentSeq);
-            if (asana) {
-                asana.exec = val;
-                asana.is_completed = true;
-                asana.is_zero = (val === 0);
-                asana.raw = parseFloat((val * asana.bv).toFixed(3));
-                updateEffectiveScoreDisplay(asana);
-                renderPreviewCards();
-            }
+    const asana = getAsana(currentSeq);
+    if (rawVal.trim() === '') {
+        if (asana) {
+            asana.is_completed = false;
+            asana.exec = null;
+            asana.eff = 0;
+            renderPreviewCards();
+        }
+        saveActiveAsana(false);
+        return;
+    }
+
+    let val = parseFloat(rawVal);
+    if (!isNaN(val)) {
+        if (val < 0) val = 0;
+        if (val > 10) val = 10;
+        // Snap to nearest 0.25 multiple
+        val = Math.round(val * 4) / 4;
+        this.value = val.toFixed(2);
+        if (asana) {
+            asana.exec = val;
+            asana.is_completed = true;
+            asana.is_zero = (val === 0);
+            asana.raw = parseFloat((val * asana.bv).toFixed(3));
+            updateEffectiveScoreDisplay(asana);
+            renderPreviewCards();
         }
     }
     saveActiveAsana(false);
@@ -723,10 +754,7 @@ function saveActiveAsana(showNotice = false) {
     if (!asana) return;
 
     let val = parseFloat(executionInput.value);
-    if (isNaN(val)) {
-        if (!asana.is_completed) return;
-        val = asana.exec;
-    }
+    const hasValue = !isNaN(val) && executionInput.value.trim() !== '';
 
     const timestamp = Date.now();
     lastSaveRequestTimestamp = timestamp;
@@ -736,7 +764,11 @@ function saveActiveAsana(showNotice = false) {
     formData.append('action', 'save_item');
     formData.append('is_ajax', '1');
     formData.append('item_seq', String(targetSeqToSave));
-    formData.append('execution_score', String(val));
+    if (hasValue) {
+        formData.append('execution_score', String(val));
+    } else {
+        formData.append('execution_score', '');
+    }
     formData.append('client_timestamp', String(timestamp));
     formData.append('csrfmiddlewaretoken', csrfToken);
 
@@ -839,8 +871,29 @@ document.addEventListener('keydown', function(e) {
     }
 });
 
+function onExecutionStepChange(newVal) {
+    const asana = getAsana(currentSeq);
+    if (!asana) return;
+    asana.exec = newVal;
+    asana.is_completed = true;
+    asana.is_zero = (newVal === 0);
+    asana.raw = parseFloat((newVal * asana.bv).toFixed(3));
+    updateEffectiveScoreDisplay(asana);
+    renderPreviewCards();
+    triggerDebouncedSave();
+}
+
 // Initialize on page load
 document.addEventListener('DOMContentLoaded', function() {
+    if (typeof TYSAQuarterInput !== 'undefined' && executionInput) {
+        TYSAQuarterInput.attach(executionInput, {
+            min: 0.0,
+            max: 10.0,
+            onChange: function(val) {
+                onExecutionStepChange(val);
+            }
+        });
+    }
     if (typeof lucide !== 'undefined') {
         lucide.createIcons();
     }

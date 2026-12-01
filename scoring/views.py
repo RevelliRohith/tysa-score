@@ -1,5 +1,5 @@
 import datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -8,7 +8,14 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
 from .models import Performance, PerformanceStatus, JudgeSubmission, AsanaScoreItem, PerformanceArtistryScore, EvaluatorIncident, IncidentType
-from .services import calculate_performance_score, calculate_traditional_timing_contribution, calculate_tw_marks, quantize_score
+from .services import (
+    calculate_performance_score,
+    calculate_traditional_timing_contribution,
+    calculate_tw_marks,
+    quantize_score,
+    calculate_artistic_pair_item,
+    calculate_rhythmic_pair_item,
+)
 from competition.models import (
     StageBatch, JudgePanel, MasterRoll, MasterRollEntry, MasterRollStatus,
     EvaluatorAsanaVerification, EvaluatorVerificationStatus
@@ -255,14 +262,23 @@ def get_judge_panel_and_batch(request, seat_fields=None, round_type=None, event_
 
     return current_panel, seat_label, batch
 
-@role_required(RoleChoices.ADMIN, RoleChoices.D_JUDGE, RoleChoices.CD, 'APPROVED_JUDGE')
-
 def snap_to_quarter_point(val: Decimal) -> Decimal:
     """
     Enforces scoring input strictly in multiples of 0.25 (e.g. 2.00, 2.25, 2.50, 2.75, 3.00).
     """
     return (val * 4).quantize(Decimal('1'), rounding=ROUND_HALF_UP) / Decimal('4.00')
 
+def is_quarter_point(val: Decimal) -> bool:
+    """
+    Returns True if val is strictly a multiple of 0.25.
+    """
+    try:
+        dec = Decimal(str(val))
+        return (dec * Decimal('4')) % Decimal('1') == Decimal('0')
+    except Exception:
+        return False
+
+@role_required(RoleChoices.ADMIN, RoleChoices.D_JUDGE, RoleChoices.CD, 'APPROVED_JUDGE')
 def scoring_traditional_d(request):
     """
     Implements 17_Traditional_D_Judge.png:
@@ -363,8 +379,8 @@ def scoring_traditional_d(request):
             submission=sub,
             sequence_order=current_asana_seq,
             defaults={
-                'posture_score': Decimal('0.00'),
-                'stability_score': Decimal('0.00'),
+                'posture_score': None,
+                'stability_score': None,
                 'timing_contribution': Decimal('0.00'),
                 'effective_item_score': Decimal('0.00'),
                 'is_draft': True,
@@ -398,20 +414,24 @@ def scoring_traditional_d(request):
 
         item.base_value = bv_val
         item.timing_contribution = t_contrib
-        raw_calc = (item.posture_score + item.stability_score + t_contrib) * bv_val
-        item.raw_item_score = raw_calc
-        if is_eval_invalid:
-            item.is_valid = False
-            item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
-            item.effective_item_score = Decimal('0.000')
-        elif t_contrib <= Decimal('0.00'):
-            item.is_valid = True
-            item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
-            item.effective_item_score = Decimal('0.000')
+        if item.posture_score is not None and item.stability_score is not None:
+            raw_calc = (item.posture_score + item.stability_score + t_contrib) * bv_val
+            item.raw_item_score = raw_calc
+            if is_eval_invalid:
+                item.is_valid = False
+                item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
+                item.effective_item_score = Decimal('0.000')
+            elif t_contrib <= Decimal('0.00'):
+                item.is_valid = True
+                item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
+                item.effective_item_score = Decimal('0.000')
+            else:
+                item.is_valid = True
+                item.invalid_reason = ""
+                item.effective_item_score = raw_calc
         else:
-            item.is_valid = True
-            item.invalid_reason = ""
-            item.effective_item_score = raw_calc
+            item.raw_item_score = Decimal('0.000')
+            item.effective_item_score = Decimal('0.000')
         item.save(update_fields=['base_value', 'timing_contribution', 'is_valid', 'invalid_reason', 'raw_item_score', 'effective_item_score'])
 
         submissions[e.id] = {
@@ -447,6 +467,53 @@ def scoring_traditional_d(request):
             messages.error(request, "Performance has been STOPPED by Stage Manager. Scoring desks are locked pending official decision.")
             return redirect(request.get_full_path())
 
+        # Strict 0.25 validation for all posted scores
+        invalid_quarter_found = False
+        for e in entries:
+            raw_p = request.POST.get(f'posture_{e.id}')
+            raw_s = request.POST.get(f'stability_{e.id}')
+            if raw_p is not None and raw_p.strip() != '':
+                try:
+                    p_dec = Decimal(str(raw_p.strip()))
+                    if not is_quarter_point(p_dec):
+                        invalid_quarter_found = True
+                        break
+                except Exception:
+                    invalid_quarter_found = True
+                    break
+            if raw_s is not None and raw_s.strip() != '':
+                try:
+                    s_dec = Decimal(str(raw_s.strip()))
+                    if not is_quarter_point(s_dec):
+                        invalid_quarter_found = True
+                        break
+                except Exception:
+                    invalid_quarter_found = True
+                    break
+
+        if invalid_quarter_found:
+            messages.error(request, "Invalid score entered. Scores must be in exact increments of 0.25 (e.g. 5.00, 5.25, 5.50, 5.75).")
+            redirect_url = f"{request.path}?seq={current_asana_seq}"
+            if request.GET.get('panel_id'):
+                redirect_url += f"&panel_id={request.GET.get('panel_id')}"
+            return redirect(redirect_url)
+
+        # Enforce mandatory scores when locking item / submitting final batch
+        if action in ['submit_item_next', 'submit_final_batch']:
+            missing_scores = False
+            for e in entries:
+                raw_p = request.POST.get(f'posture_{e.id}')
+                raw_s = request.POST.get(f'stability_{e.id}')
+                if raw_p is None or raw_p.strip() == '' or raw_s is None or raw_s.strip() == '':
+                    missing_scores = True
+                    break
+            if missing_scores:
+                messages.error(request, "All score fields are mandatory before submission. Please enter valid scores.")
+                redirect_url = f"{request.path}?seq={current_asana_seq}"
+                if request.GET.get('panel_id'):
+                    redirect_url += f"&panel_id={request.GET.get('panel_id')}"
+                return redirect(redirect_url)
+
         for e in entries:
             sub_id = request.POST.get(f'submission_{e.id}')
             sub = None
@@ -466,16 +533,21 @@ def scoring_traditional_d(request):
             # Judges can navigate back and edit any asana until the entire batch is completed
             pass
 
-            raw_p = request.POST.get(f'posture_{e.id}', '0.0')
-            raw_s = request.POST.get(f'stability_{e.id}', '0.0')
-            try:
-                p_val = min(Decimal('6.00'), max(Decimal('0.00'), snap_to_quarter_point(Decimal(raw_p))))
-            except:
-                p_val = Decimal('0.00')
-            try:
-                s_val = min(Decimal('2.00'), max(Decimal('0.00'), snap_to_quarter_point(Decimal(raw_s))))
-            except:
-                s_val = Decimal('0.00')
+            raw_p = request.POST.get(f'posture_{e.id}')
+            raw_s = request.POST.get(f'stability_{e.id}')
+            p_val = None
+            if raw_p is not None and raw_p.strip() != '':
+                try:
+                    p_val = min(Decimal('6.00'), max(Decimal('0.00'), Decimal(raw_p.strip())))
+                except Exception:
+                    p_val = None
+
+            s_val = None
+            if raw_s is not None and raw_s.strip() != '':
+                try:
+                    s_val = min(Decimal('2.00'), max(Decimal('0.00'), Decimal(raw_s.strip())))
+                except Exception:
+                    s_val = None
 
             eval_item = AsanaScoreItem.objects.filter(
                 submission__performance=sub.performance,
@@ -497,24 +569,28 @@ def scoring_traditional_d(request):
                 pose_seq = AsanaSequenceItem.objects.filter(event_entry=e, sequence_order=current_asana_seq).first()
             is_compulsory, bv_val = resolve_asana_compulsory_and_bv(e, round_type, current_asana_seq, pose_seq)
 
-            raw_calc = (p_val + s_val + t_val) * bv_val
             item.posture_score = p_val
             item.stability_score = s_val
             item.timing_contribution = t_val
             item.base_value = bv_val
-            item.raw_item_score = raw_calc
-            if is_eval_invalid:
-                item.is_valid = False
-                item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
-                item.effective_item_score = Decimal('0.000')
-            elif t_val <= Decimal('0.00'):
-                item.is_valid = True
-                item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
-                item.effective_item_score = Decimal('0.000')
+            if p_val is not None and s_val is not None:
+                raw_calc = (p_val + s_val + t_val) * bv_val
+                item.raw_item_score = raw_calc
+                if is_eval_invalid:
+                    item.is_valid = False
+                    item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
+                    item.effective_item_score = Decimal('0.000')
+                elif t_val <= Decimal('0.00'):
+                    item.is_valid = True
+                    item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
+                    item.effective_item_score = Decimal('0.000')
+                else:
+                    item.is_valid = True
+                    item.invalid_reason = ""
+                    item.effective_item_score = raw_calc
             else:
-                item.is_valid = True
-                item.invalid_reason = ""
-                item.effective_item_score = raw_calc
+                item.raw_item_score = Decimal('0.000')
+                item.effective_item_score = Decimal('0.000')
 
             if action in ['submit_item_next', 'submit_final_batch']:
                 item.is_draft = False
@@ -664,8 +740,8 @@ def scoring_traditional_d_final(request):
             submission=sub,
             sequence_order=current_asana_seq,
             defaults={
-                'posture_score': Decimal('0.00'),
-                'stability_score': Decimal('0.00'),
+                'posture_score': None,
+                'stability_score': None,
                 'timing_contribution': Decimal('0.00'),
                 'effective_item_score': Decimal('0.00'),
                 'is_draft': True,
@@ -699,20 +775,24 @@ def scoring_traditional_d_final(request):
 
         item.base_value = bv_val
         item.timing_contribution = t_contrib
-        raw_calc = (item.posture_score + item.stability_score + t_contrib) * bv_val
-        item.raw_item_score = raw_calc
-        if is_eval_invalid:
-            item.is_valid = False
-            item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
-            item.effective_item_score = Decimal('0.000')
-        elif t_contrib <= Decimal('0.00'):
-            item.is_valid = True
-            item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
-            item.effective_item_score = Decimal('0.000')
+        if item.posture_score is not None and item.stability_score is not None:
+            raw_calc = (item.posture_score + item.stability_score + t_contrib) * bv_val
+            item.raw_item_score = raw_calc
+            if is_eval_invalid:
+                item.is_valid = False
+                item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
+                item.effective_item_score = Decimal('0.000')
+            elif t_contrib <= Decimal('0.00'):
+                item.is_valid = True
+                item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
+                item.effective_item_score = Decimal('0.000')
+            else:
+                item.is_valid = True
+                item.invalid_reason = ""
+                item.effective_item_score = raw_calc
         else:
-            item.is_valid = True
-            item.invalid_reason = ""
-            item.effective_item_score = raw_calc
+            item.raw_item_score = Decimal('0.000')
+            item.effective_item_score = Decimal('0.000')
         item.save(update_fields=['base_value', 'timing_contribution', 'is_valid', 'invalid_reason', 'raw_item_score', 'effective_item_score'])
 
         submissions[e.id] = {
@@ -735,6 +815,53 @@ def scoring_traditional_d_final(request):
     if request.method == 'POST':
         action = request.POST.get('action')
 
+        # Strict 0.25 validation for all posted scores
+        invalid_quarter_found = False
+        for e in entries:
+            raw_p = request.POST.get(f'posture_{e.id}')
+            raw_s = request.POST.get(f'stability_{e.id}')
+            if raw_p is not None and raw_p.strip() != '':
+                try:
+                    p_dec = Decimal(str(raw_p.strip()))
+                    if not is_quarter_point(p_dec):
+                        invalid_quarter_found = True
+                        break
+                except Exception:
+                    invalid_quarter_found = True
+                    break
+            if raw_s is not None and raw_s.strip() != '':
+                try:
+                    s_dec = Decimal(str(raw_s.strip()))
+                    if not is_quarter_point(s_dec):
+                        invalid_quarter_found = True
+                        break
+                except Exception:
+                    invalid_quarter_found = True
+                    break
+
+        if invalid_quarter_found:
+            messages.error(request, "Invalid score entered. Scores must be in exact increments of 0.25 (e.g. 5.00, 5.25, 5.50, 5.75).")
+            redirect_url = f"{request.path}?seq={current_asana_seq}"
+            if request.GET.get('panel_id'):
+                redirect_url += f"&panel_id={request.GET.get('panel_id')}"
+            return redirect(redirect_url)
+
+        # Enforce mandatory scores when locking item / submitting final batch
+        if action in ['submit_item_next', 'submit_final_batch']:
+            missing_scores = False
+            for e in entries:
+                raw_p = request.POST.get(f'posture_{e.id}')
+                raw_s = request.POST.get(f'stability_{e.id}')
+                if raw_p is None or raw_p.strip() == '' or raw_s is None or raw_s.strip() == '':
+                    missing_scores = True
+                    break
+            if missing_scores:
+                messages.error(request, "All score fields are mandatory before submission. Please enter valid scores.")
+                redirect_url = f"{request.path}?seq={current_asana_seq}"
+                if request.GET.get('panel_id'):
+                    redirect_url += f"&panel_id={request.GET.get('panel_id')}"
+                return redirect(redirect_url)
+
         for e in entries:
             sub_id = request.POST.get(f'submission_{e.id}')
             sub = None
@@ -754,16 +881,21 @@ def scoring_traditional_d_final(request):
             # Judges can navigate back and edit any asana until the entire batch is completed
             pass
 
-            raw_p = request.POST.get(f'posture_{e.id}', '0.0')
-            raw_s = request.POST.get(f'stability_{e.id}', '0.0')
-            try:
-                p_val = min(Decimal('6.00'), max(Decimal('0.00'), Decimal(raw_p)))
-            except:
-                p_val = Decimal('0.00')
-            try:
-                s_val = min(Decimal('2.00'), max(Decimal('0.00'), Decimal(raw_s)))
-            except:
-                s_val = Decimal('0.00')
+            raw_p = request.POST.get(f'posture_{e.id}')
+            raw_s = request.POST.get(f'stability_{e.id}')
+            p_val = None
+            if raw_p is not None and raw_p.strip() != '':
+                try:
+                    p_val = min(Decimal('6.00'), max(Decimal('0.00'), Decimal(raw_p.strip())))
+                except Exception:
+                    p_val = None
+
+            s_val = None
+            if raw_s is not None and raw_s.strip() != '':
+                try:
+                    s_val = min(Decimal('2.00'), max(Decimal('0.00'), Decimal(raw_s.strip())))
+                except Exception:
+                    s_val = None
 
             eval_item = AsanaScoreItem.objects.filter(
                 submission__performance=sub.performance,
@@ -785,24 +917,28 @@ def scoring_traditional_d_final(request):
                 pose_seq = AsanaSequenceItem.objects.filter(event_entry=e, sequence_order=current_asana_seq).first()
             is_compulsory, bv_val = resolve_asana_compulsory_and_bv(e, round_type, current_asana_seq, pose_seq)
 
-            raw_calc = (p_val + s_val + t_val) * bv_val
             item.posture_score = p_val
             item.stability_score = s_val
             item.timing_contribution = t_val
             item.base_value = bv_val
-            item.raw_item_score = raw_calc
-            if is_eval_invalid:
-                item.is_valid = False
-                item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
-                item.effective_item_score = Decimal('0.000')
-            elif t_val <= Decimal('0.00'):
-                item.is_valid = True
-                item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
-                item.effective_item_score = Decimal('0.000')
+            if p_val is not None and s_val is not None:
+                raw_calc = (p_val + s_val + t_val) * bv_val
+                item.raw_item_score = raw_calc
+                if is_eval_invalid:
+                    item.is_valid = False
+                    item.invalid_reason = invalid_reason or "Evaluator Confirmed Invalid Asana"
+                    item.effective_item_score = Decimal('0.000')
+                elif t_val <= Decimal('0.00'):
+                    item.is_valid = True
+                    item.invalid_reason = "Hold < 75% (0.0s time): Score is 0.000"
+                    item.effective_item_score = Decimal('0.000')
+                else:
+                    item.is_valid = True
+                    item.invalid_reason = ""
+                    item.effective_item_score = raw_calc
             else:
-                item.is_valid = True
-                item.invalid_reason = ""
-                item.effective_item_score = raw_calc
+                item.raw_item_score = Decimal('0.000')
+                item.effective_item_score = Decimal('0.000')
 
             if action in ['submit_item_next', 'submit_final_batch']:
                 item.is_draft = False
@@ -1029,7 +1165,7 @@ def scoring_artistic_single_d(request):
             score_item = AsanaScoreItem.objects.create(
                 submission=sub,
                 sequence_order=seq,
-                execution_score=Decimal('0.00'),
+                execution_score=None,
                 base_value=declared_bv,
                 is_valid=is_valid,
                 invalid_reason=invalid_reason,
@@ -1052,8 +1188,12 @@ def scoring_artistic_single_d(request):
                 update_fields.extend(['is_valid', 'invalid_reason'])
             
             # Recalculate effective_item_score based on current validity
-            eff = Decimal('0.000') if not is_valid else round(score_item.execution_score * score_item.base_value, 3)
-            raw = round(score_item.execution_score * score_item.base_value, 3)
+            if score_item.execution_score is not None:
+                eff = Decimal('0.000') if not is_valid else round(score_item.execution_score * score_item.base_value, 3)
+                raw = round(score_item.execution_score * score_item.base_value, 3)
+            else:
+                eff = Decimal('0.000')
+                raw = Decimal('0.000')
             if score_item.raw_item_score != raw:
                 score_item.raw_item_score = raw
                 update_fields.append('raw_item_score')
@@ -1063,8 +1203,8 @@ def scoring_artistic_single_d(request):
             if update_fields:
                 score_item.save(update_fields=update_fields)
 
-        # Scored definition: has explicit positive score, explicit recorded zero (is_zero=True), or is locked
-        is_completed = (score_item.execution_score > Decimal('0.00') or score_item.is_zero or score_item.is_locked)
+        # Scored definition: has explicit score (including explicit zero), or is locked
+        is_completed = (score_item.execution_score is not None or score_item.is_zero or score_item.is_locked)
 
         items_data.append({
             'seq': seq,
@@ -1085,7 +1225,7 @@ def scoring_artistic_single_d(request):
             'seq': d['seq'],
             'code': d['code'],
             'bv': float(d['score_item'].base_value),
-            'exec': float(d['score_item'].execution_score),
+            'exec': float(d['score_item'].execution_score) if d['score_item'].execution_score is not None else None,
             'eff': float(d['score_item'].effective_item_score),
             'raw': float(d['score_item'].raw_item_score),
             'is_valid': d['is_valid'],
@@ -1132,23 +1272,67 @@ def scoring_artistic_single_d(request):
 
         current_raw_exec = request.POST.get('execution_score')
         client_timestamp = request.POST.get('client_timestamp')
-        if current_raw_exec is not None:
+        # Strict 0.25 validation for Artistic Single D execution marks
+        if current_raw_exec is not None and current_raw_exec.strip() != '':
             try:
-                e_val = min(Decimal('10.00'), max(Decimal('0.00'), snap_to_quarter_point(Decimal(current_raw_exec))))
+                dec_val = Decimal(str(current_raw_exec.strip()))
+                if not is_quarter_point(dec_val):
+                    msg = "Invalid execution score entered. Scores must be in exact increments of 0.25 (e.g. 7.00, 7.25, 7.50, 7.75)."
+                    if is_ajax:
+                        return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                    messages.error(request, msg)
+                    return redirect(request.get_full_path())
             except Exception:
-                target_score_item = all_score_items.get(seq_idx)
-                e_val = target_score_item.execution_score if target_score_item else Decimal('0.00')
+                msg = "Invalid execution score format."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                messages.error(request, msg)
+                return redirect(request.get_full_path())
+
+        for seq in range(1, total_items + 1):
+            seq_val = request.POST.get(f'exec_{seq}')
+            if seq_val is not None and seq_val.strip() != '':
+                try:
+                    dec_val = Decimal(str(seq_val.strip()))
+                    if not is_quarter_point(dec_val):
+                        msg = f"Invalid execution score for Asana #{seq}. Scores must be in exact increments of 0.25."
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                        messages.error(request, msg)
+                        return redirect(request.get_full_path())
+                except Exception:
+                    msg = f"Invalid execution score format for Asana #{seq}."
+                    if is_ajax:
+                        return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                    messages.error(request, msg)
+                    return redirect(request.get_full_path())
+
+        if current_raw_exec is not None:
+            if current_raw_exec.strip() != '':
+                try:
+                    e_val = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(current_raw_exec.strip())))
+                except Exception:
+                    target_score_item = all_score_items.get(seq_idx)
+                    e_val = target_score_item.execution_score if target_score_item else None
+            else:
+                e_val = None
             
             c_item = all_score_items.get(seq_idx)
             if c_item:
                 c_bv = c_item.base_value
                 c_valid = c_item.is_valid
-                eff = Decimal('0.000') if not c_valid else round(e_val * c_bv, 3)
+                if e_val is not None:
+                    eff = Decimal('0.000') if not c_valid else round(e_val * c_bv, 3)
+                    raw_s = round(e_val * c_bv, 3)
+                    is_z = (e_val == Decimal('0.00'))
+                else:
+                    eff = Decimal('0.000')
+                    raw_s = Decimal('0.000')
+                    is_z = False
                 c_item.execution_score = e_val
-                c_item.raw_item_score = round(e_val * c_bv, 3)
+                c_item.raw_item_score = raw_s
                 c_item.effective_item_score = eff
-                # Record explicit zero flag if 0.00 is purposefully passed
-                c_item.is_zero = (e_val == Decimal('0.00') and current_raw_exec.strip() != '')
+                c_item.is_zero = is_z
                 c_item.is_draft = True
                 c_item.save(update_fields=['execution_score', 'raw_item_score', 'effective_item_score', 'is_zero', 'is_draft'])
 
@@ -1157,7 +1341,7 @@ def scoring_artistic_single_d(request):
             seq_val = request.POST.get(f'exec_{seq}')
             if seq_val is not None and seq_val.strip() != '':
                 try:
-                    e_val = min(Decimal('10.00'), max(Decimal('0.00'), snap_to_quarter_point(Decimal(seq_val))))
+                    e_val = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(seq_val)))
                 except Exception:
                     continue
                 s_item = all_score_items.get(seq)
@@ -1179,6 +1363,12 @@ def scoring_artistic_single_d(request):
         # If AJAX request, return JsonResponse immediately without page reload
         if is_ajax:
             if action == 'submit_sheet':
+                # Enforce mandatory scoring requirement: all 10 asanas must have a score entered
+                unscored_items = [it.sequence_order for it in sub.items.all() if it.execution_score is None and not it.is_zero and not it.is_locked]
+                if unscored_items:
+                    msg = f"Cannot submit sheet: Scores are missing for asana(s): {', '.join(str(s) for s in sorted(unscored_items))}. All scores are mandatory."
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+
                 sub.items.all().update(is_draft=False, is_submitted=True, is_locked=True, submitted_at=timezone.now())
                 sub.is_draft = False
                 sub.is_submitted = True
@@ -1196,14 +1386,14 @@ def scoring_artistic_single_d(request):
                 })
             else:
                 saved_item = all_score_items.get(seq_idx)
-                completed_count_now = sum(1 for it in sub.items.all() if it.execution_score > Decimal('0.00') or it.is_zero or it.is_locked)
+                completed_count_now = sum(1 for it in sub.items.all() if it.execution_score is not None or it.is_zero or it.is_locked)
                 return JsonResponse({
                     'status': 'success',
                     'action': action or 'save_item',
                     'seq': seq_idx,
-                    'execution_score': float(saved_item.execution_score) if saved_item else 0.0,
+                    'execution_score': float(saved_item.execution_score) if (saved_item and saved_item.execution_score is not None) else None,
                     'effective_item_score': float(saved_item.effective_item_score) if saved_item else 0.0,
-                    'is_completed': (saved_item.execution_score > Decimal('0.00') or saved_item.is_zero or saved_item.is_locked) if saved_item else False,
+                    'is_completed': (saved_item.execution_score is not None or saved_item.is_zero or saved_item.is_locked) if saved_item else False,
                     'is_zero': saved_item.is_zero if saved_item else False,
                     'total_effective': float(total_eff),
                     'completed_count': completed_count_now,
@@ -1284,9 +1474,12 @@ def scoring_artistic_single_d(request):
 def scoring_artistic_pair_d(request):
     """
     Implements 19_Artistic_Pair_D_Judge.png:
-    Minimal pair desk: Chest A submitted pose, Chest B submitted pose, pair formation,
-    two large execution fields and formation execution field. Ten-item navigation.
+    Artistic Pair D Judge Scoring Interface:
+    Simultaneously displays all 10 asana navigation items at the top with quick jump,
+    real-time calculation ((P1*BV1 + P2*BV2)/2 + Formation)/2, auto-saving without page reload,
+    and preserves entries across all 10 asanas.
     """
+    import json
     perf_id = request.GET.get('perf_id')
     current_seq = int(request.GET.get('seq', 1))
 
@@ -1355,54 +1548,311 @@ def scoring_artistic_pair_d(request):
         )
         return render(request, '403.html', {'message': "Access Denied: Cannot access another judge's workspace."}, status=403)
 
-    score_item = None
-    pose_a = None
-    pose_b = None
-    if sub and entry:
-        score_item, _ = AsanaScoreItem.objects.get_or_create(
-            submission=sub,
-            sequence_order=current_seq,
-            defaults={
-                'chest_a_execution': Decimal('8.00'),
-                'chest_b_execution': Decimal('7.00'),
-                'formation_score': Decimal('8.00'),
-                'effective_item_score': Decimal('7.667')
-            }
-        )
-        pose_a = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=current_seq).first()
-        pose_b = pose_a
+    total_items = 10
+    if current_seq < 1:
+        current_seq = 1
+    if current_seq > total_items:
+        current_seq = total_items
 
-    if request.method == 'POST' and sub:
+    # Fetch Evaluator validity mappings for this athlete
+    eval_items_map = {}
+    eval_sub = JudgeSubmission.objects.filter(performance=perf, judge_role='EVALUATOR').first()
+    if eval_sub:
+        for itm in eval_sub.items.all():
+            eval_items_map[itm.sequence_order] = itm
+
+    # Ensure all 10 AsanaScoreItem records exist
+    all_score_items = {}
+    for item in sub.items.all():
+        all_score_items[item.sequence_order] = item
+
+    items_data = []
+    for seq in range(1, total_items + 1):
+        pose_seq = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=seq).first()
+        declared_bv = pose_seq.declared_bv if pose_seq and pose_seq.declared_bv else Decimal('0.80')
+        declared_code = pose_seq.declared_code if pose_seq and pose_seq.declared_code else f"ASANA-{seq:02d}"
+        declared_name = pose_seq.declared_name if pose_seq and pose_seq.declared_name else f"Asana #{seq}"
+
+        img_url = None
+        if pose_seq and pose_seq.image_url:
+            img_url = pose_seq.image_url
+        elif pose_seq and pose_seq.declared_asana and pose_seq.declared_asana.image_url:
+            img_url = pose_seq.declared_asana.image_url
+
+        eval_item = eval_items_map.get(seq)
+        is_valid = eval_item.is_valid if eval_item else True
+        invalid_reason = eval_item.invalid_reason if eval_item and not eval_item.is_valid else ""
+
+        score_item = all_score_items.get(seq)
+        if not score_item:
+            score_item = AsanaScoreItem.objects.create(
+                submission=sub,
+                sequence_order=seq,
+                chest_a_execution=None,
+                chest_a_bv=declared_bv,
+                chest_b_execution=None,
+                chest_b_bv=declared_bv,
+                formation_score=None,
+                execution_score=Decimal('0.00'),
+                base_value=declared_bv,
+                is_valid=is_valid,
+                invalid_reason=invalid_reason,
+                raw_item_score=Decimal('0.000'),
+                effective_item_score=Decimal('0.000'),
+                is_zero=False,
+                is_draft=True,
+                is_locked=False
+            )
+            all_score_items[seq] = score_item
+        else:
+            update_fields = []
+            if score_item.is_valid != is_valid or score_item.invalid_reason != invalid_reason:
+                score_item.is_valid = is_valid
+                score_item.invalid_reason = invalid_reason
+                update_fields.extend(['is_valid', 'invalid_reason'])
+                if score_item.chest_a_execution is not None and score_item.chest_b_execution is not None:
+                    calc_res = calculate_artistic_pair_item(
+                        execution_1=score_item.chest_a_execution,
+                        bv_1=score_item.chest_a_bv,
+                        execution_2=score_item.chest_b_execution,
+                        bv_2=score_item.chest_b_bv,
+                        formation=score_item.formation_score or Decimal('0.00'),
+                        is_invalid=not is_valid
+                    )
+                    score_item.effective_item_score = calc_res['effective_item_score']
+                    update_fields.append('effective_item_score')
+            if update_fields:
+                score_item.save(update_fields=update_fields)
+
+        is_completed = (
+            score_item.chest_a_execution is not None and score_item.chest_b_execution is not None
+        ) or score_item.is_zero or score_item.is_locked
+
+        items_data.append({
+            'seq': seq,
+            'pose': pose_seq,
+            'code': declared_code,
+            'name': declared_name,
+            'image_url': img_url,
+            'score_item': score_item,
+            'is_valid': is_valid,
+            'invalid_reason': invalid_reason,
+            'is_completed': is_completed,
+            'is_zero': score_item.is_zero,
+        })
+
+    asanas_json_list = []
+    for d in items_data:
+        asanas_json_list.append({
+            'seq': d['seq'],
+            'code': d['code'],
+            'name': d['name'],
+            'bv': float(d['score_item'].base_value),
+            'p1': float(d['score_item'].chest_a_execution) if d['score_item'].chest_a_execution is not None else None,
+            'p2': float(d['score_item'].chest_b_execution) if d['score_item'].chest_b_execution is not None else None,
+            'form': float(d['score_item'].formation_score) if d['score_item'].formation_score is not None else None,
+            'eff': float(d['score_item'].effective_item_score),
+            'raw': float(d['score_item'].raw_item_score),
+            'is_valid': d['is_valid'],
+            'invalid_reason': d['invalid_reason'],
+            'is_completed': d['is_completed'],
+            'is_zero': d['score_item'].is_zero,
+            'is_locked': d['score_item'].is_locked or sub.is_locked,
+            'image_url': d['image_url'] or '',
+        })
+    asanas_json = json.dumps(asanas_json_list)
+
+    score_item = all_score_items.get(current_seq)
+    pose_a = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=current_seq).first()
+    pose_b = pose_a
+
+    if request.method == 'POST' and sub and not sub.is_locked:
+        is_ajax = (request.headers.get('x-requested-with') == 'XMLHttpRequest') or (request.POST.get('is_ajax') == '1')
         action = request.POST.get('action')
-        a_exec = Decimal(request.POST.get('chest_a_exec', '8.00'))
-        b_exec = Decimal(request.POST.get('chest_b_exec', '7.00'))
-        form_exec = Decimal(request.POST.get('formation_exec', '8.00'))
-        eff = round(((a_exec + b_exec) / Decimal('2.0') + form_exec) / Decimal('2.0'), 3)
 
-        AsanaScoreItem.objects.update_or_create(
-            submission=sub,
-            sequence_order=current_seq,
-            defaults={
-                'chest_a_execution': a_exec,
-                'chest_b_execution': b_exec,
-                'formation_score': form_exec,
-                'effective_item_score': eff
-            }
-        )
+        item_seq = request.POST.get('item_seq')
+        if item_seq:
+            try:
+                seq_idx = int(item_seq)
+            except (ValueError, TypeError):
+                seq_idx = current_seq
+        else:
+            seq_idx = current_seq
+
+        raw_a = request.POST.get('chest_a_exec')
+        raw_b = request.POST.get('chest_b_exec')
+        raw_form = request.POST.get('formation_exec')
+
+        # Strict 0.25 validation for Artistic Pair D scores
+        pair_inputs_to_check = [
+            ('chest_a_exec', raw_a, f"Player 1 execution score"),
+            ('chest_b_exec', raw_b, f"Player 2 execution score"),
+            ('formation_exec', raw_form, f"Formation execution score"),
+        ]
+        for field_name, raw_val, label in pair_inputs_to_check:
+            if raw_val is not None and str(raw_val).strip() != '':
+                try:
+                    dec_val = Decimal(str(raw_val).strip())
+                    if not is_quarter_point(dec_val):
+                        msg = f"Invalid {label} entered. Scores must be in exact increments of 0.25 (e.g. 7.00, 7.25, 7.50, 7.75)."
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                        messages.error(request, msg)
+                        return redirect(f"/scoring/artistic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+                except Exception:
+                    msg = f"Invalid format for {label}."
+                    if is_ajax:
+                        return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                    messages.error(request, msg)
+                    return redirect(f"/scoring/artistic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+
+        for seq in range(1, total_items + 1):
+            val_a = request.POST.get(f'p1_{seq}')
+            val_b = request.POST.get(f'p2_{seq}')
+            val_f = request.POST.get(f'form_{seq}')
+            for val, label in [(val_a, f"Player 1 score for Asana #{seq}"), (val_b, f"Player 2 score for Asana #{seq}"), (val_f, f"Formation score for Asana #{seq}")]:
+                if val is not None and str(val).strip() != '':
+                    try:
+                        dec_val = Decimal(str(val).strip())
+                        if not is_quarter_point(dec_val):
+                            msg = f"Invalid {label}. Scores must be in exact increments of 0.25."
+                            if is_ajax:
+                                return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                            messages.error(request, msg)
+                            return redirect(f"/scoring/artistic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+                    except Exception:
+                        pass
+
+        target_item = all_score_items.get(seq_idx)
+        if target_item and (raw_a is not None or raw_b is not None or raw_form is not None):
+            a_exec = Decimal(raw_a) if raw_a is not None else target_item.chest_a_execution
+            b_exec = Decimal(raw_b) if raw_b is not None else target_item.chest_b_execution
+            form_exec = Decimal(raw_form) if raw_form is not None else target_item.formation_score
+
+            a_exec = min(Decimal('10.00'), max(Decimal('0.00'), a_exec))
+            b_exec = min(Decimal('10.00'), max(Decimal('0.00'), b_exec))
+            form_exec = min(Decimal('10.00'), max(Decimal('0.00'), form_exec))
+
+            calc_res = calculate_artistic_pair_item(
+                execution_1=a_exec,
+                bv_1=target_item.chest_a_bv,
+                execution_2=b_exec,
+                bv_2=target_item.chest_b_bv,
+                formation=form_exec,
+                is_invalid=not target_item.is_valid
+            )
+            target_item.chest_a_execution = a_exec
+            target_item.chest_b_execution = b_exec
+            target_item.formation_score = form_exec
+            target_item.execution_score = calc_res['players_average']
+            target_item.raw_item_score = calc_res['raw_item_score']
+            target_item.effective_item_score = calc_res['effective_item_score']
+            target_item.is_zero = (a_exec == Decimal('0.00') and b_exec == Decimal('0.00'))
+            target_item.is_draft = True
+            target_item.save(update_fields=['chest_a_execution', 'chest_b_execution', 'formation_score', 'execution_score', 'raw_item_score', 'effective_item_score', 'is_zero', 'is_draft'])
+
+        # Support saving all 10 asanas if submitted in batch form
+        for seq in range(1, total_items + 1):
+            val_a = request.POST.get(f'p1_{seq}')
+            val_b = request.POST.get(f'p2_{seq}')
+            val_f = request.POST.get(f'form_{seq}')
+            if val_a is not None and val_b is not None:
+                s_item = all_score_items.get(seq)
+                if s_item:
+                    try:
+                        ea = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(val_a)))
+                        eb = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(val_b)))
+                        ef = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(val_f))) if val_f else s_item.formation_score
+                    except Exception:
+                        continue
+                    calc_res = calculate_artistic_pair_item(
+                        execution_1=ea,
+                        bv_1=s_item.chest_a_bv,
+                        execution_2=eb,
+                        bv_2=s_item.chest_b_bv,
+                        formation=ef,
+                        is_invalid=not s_item.is_valid
+                    )
+                    s_item.chest_a_execution = ea
+                    s_item.chest_b_execution = eb
+                    s_item.formation_score = ef
+                    s_item.execution_score = calc_res['players_average']
+                    s_item.raw_item_score = calc_res['raw_item_score']
+                    s_item.effective_item_score = calc_res['effective_item_score']
+                    s_item.save(update_fields=['chest_a_execution', 'chest_b_execution', 'formation_score', 'execution_score', 'raw_item_score', 'effective_item_score'])
+
+        # Recompute total
+        total_eff = sum(item.effective_item_score for item in sub.items.all())
+        total_raw = sum(item.raw_item_score for item in sub.items.all())
+        sub.raw_total = total_raw
+        sub.effective_total = total_eff
+        sub.save(update_fields=['raw_total', 'effective_total'])
+
+        if is_ajax:
+            if action == 'submit_sheet':
+                # Enforce mandatory scoring requirement: all 10 asanas must have scores entered for both players
+                unscored_items = [
+                    it.sequence_order for it in sub.items.all()
+                    if (it.chest_a_execution is None or it.chest_b_execution is None) and not it.is_zero and not it.is_locked
+                ]
+                if unscored_items:
+                    msg = f"Cannot submit sheet: Scores are missing for asana(s): {', '.join(str(s) for s in sorted(unscored_items))}. All scores are mandatory."
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+
+                sub.items.all().update(is_draft=False, is_submitted=True, is_locked=True, submitted_at=timezone.now())
+                sub.is_draft = False
+                sub.is_submitted = True
+                sub.is_locked = True
+                sub.submitted_at = timezone.now()
+                sub.save()
+                if sub.performance:
+                    calculate_performance_score(sub.performance)
+                return JsonResponse({
+                    'status': 'success',
+                    'action': 'submit_sheet',
+                    'message': f"Artistic Pair D marks submitted and locked! Total: {total_eff:.3f}",
+                    'total_effective': float(total_eff),
+                    'is_locked': True,
+                })
+            else:
+                saved_item = all_score_items.get(seq_idx)
+                completed_count_now = sum(
+                    1 for it in sub.items.all()
+                    if (it.chest_a_execution is not None and it.chest_b_execution is not None) or it.is_zero or it.is_locked
+                )
+                return JsonResponse({
+                    'status': 'success',
+                    'action': 'save_item',
+                    'seq': seq_idx,
+                    'p1': float(saved_item.chest_a_execution) if (saved_item and saved_item.chest_a_execution is not None) else None,
+                    'p2': float(saved_item.chest_b_execution) if (saved_item and saved_item.chest_b_execution is not None) else None,
+                    'form': float(saved_item.formation_score) if (saved_item and saved_item.formation_score is not None) else None,
+                    'effective_item_score': float(saved_item.effective_item_score) if saved_item else 0.0,
+                    'raw_item_score': float(saved_item.raw_item_score) if saved_item else 0.0,
+                    'total_effective': float(total_eff),
+                    'is_completed': True if (saved_item and (saved_item.chest_a_execution is not None or saved_item.is_zero)) else False,
+                    'completed_count': completed_count_now,
+                })
 
         if action == 'submit_sheet':
-            total = sum(item.effective_item_score for item in sub.items.all())
-            sub.raw_total = total
-            sub.effective_total = total
+            unscored_items = [
+                it.sequence_order for it in sub.items.all()
+                if (it.chest_a_execution is None or it.chest_b_execution is None) and not it.is_zero and not it.is_locked
+            ]
+            if unscored_items:
+                messages.error(request, f"Cannot submit sheet: Scores are missing for asana(s): {', '.join(str(s) for s in sorted(unscored_items))}.")
+                return redirect(f"/scoring/artistic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+
+            sub.items.all().update(is_draft=False, is_submitted=True, is_locked=True, submitted_at=timezone.now())
             sub.is_draft = False
             sub.is_submitted = True
             sub.is_locked = True
-            sub.submitted_at = datetime.datetime.now()
+            sub.submitted_at = timezone.now()
             sub.save()
             if sub.performance:
                 calculate_performance_score(sub.performance)
-            messages.success(request, f"Artistic Pair D marks submitted and locked! Total: {total:.3f}")
-            return redirect(request.path)
+            messages.success(request, f"Artistic Pair D marks submitted and locked! Total: {total_eff:.3f}")
+            return redirect(f"/scoring/artistic-pair-d/?perf_id={perf.id}&seq={current_seq}")
         else:
             messages.success(request, f"Artistic Pair marks saved for Item #{current_seq}.")
             next_seq = min(10, current_seq + 1)
@@ -1417,6 +1867,8 @@ def scoring_artistic_pair_d(request):
         'score_item': score_item,
         'pose_a': pose_a,
         'pose_b': pose_b,
+        'items_data': items_data,
+        'asanas_json': asanas_json,
     })
 
 @role_required(RoleChoices.ADMIN, RoleChoices.D_JUDGE, RoleChoices.CD, 'APPROVED_JUDGE')
@@ -1424,7 +1876,14 @@ def scoring_rhythmic_pair_d(request):
     """
     Implements 20_Rhythmic_Pair_D_Judge.png:
     Ten-item rhythmic pair scoring with shared BV calculation and compact result.
+    Features:
+    - All 10 asanas clickable with active & scored status pills
+    - Instant client-side switching between asanas 1-10 without page reloads
+    - Shared Base Value (BV) calculation: Average Execution ((P1 + P2)/2) * shared BV
+    - Real-time debounced AJAX auto-saving and full sheet final submission
+    - Preserves scores across all 10 asanas
     """
+    import json
     perf_id = request.GET.get('perf_id')
     current_seq = int(request.GET.get('seq', 1))
 
@@ -1493,50 +1952,297 @@ def scoring_rhythmic_pair_d(request):
         )
         return render(request, '403.html', {'message': "Access Denied: Cannot access another judge's workspace."}, status=403)
 
-    score_item = None
-    pose = None
-    if sub and entry:
-        pose = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=current_seq).first()
-        score_item, _ = AsanaScoreItem.objects.get_or_create(
-            submission=sub,
-            sequence_order=current_seq,
-            defaults={
-                'execution_score': Decimal('8.00'),
-                'base_value': pose.declared_bv if pose else Decimal('0.80'),
-                'formation_score': Decimal('7.50'),
-                'effective_item_score': Decimal('6.400')
-            }
-        )
+    total_items = 10
+    if current_seq < 1:
+        current_seq = 1
+    if current_seq > total_items:
+        current_seq = total_items
 
-    if request.method == 'POST' and sub:
+    # Fetch Evaluator validity mappings for this entry
+    eval_items_map = {}
+    eval_sub = JudgeSubmission.objects.filter(performance=perf, judge_role='EVALUATOR').first()
+    if eval_sub:
+        for itm in eval_sub.items.all():
+            eval_items_map[itm.sequence_order] = itm
+
+    # Ensure all 10 AsanaScoreItem records exist
+    all_score_items = {}
+    for item in sub.items.all():
+        all_score_items[item.sequence_order] = item
+
+    items_data = []
+    for seq in range(1, total_items + 1):
+        pose_seq = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=seq).first()
+        declared_bv = pose_seq.declared_bv if pose_seq and pose_seq.declared_bv else Decimal('0.80')
+        declared_code = pose_seq.declared_code if pose_seq and pose_seq.declared_code else f"ASANA-{seq:02d}"
+        declared_name = pose_seq.declared_name if pose_seq and pose_seq.declared_name else f"Asana #{seq}"
+
+        img_url = None
+        if pose_seq and pose_seq.image_url:
+            img_url = pose_seq.image_url
+        elif pose_seq and pose_seq.declared_asana and pose_seq.declared_asana.image_url:
+            img_url = pose_seq.declared_asana.image_url
+
+        eval_item = eval_items_map.get(seq)
+        is_valid = eval_item.is_valid if eval_item else True
+        invalid_reason = eval_item.invalid_reason if eval_item and not eval_item.is_valid else ""
+
+        score_item = all_score_items.get(seq)
+        if not score_item:
+            score_item = AsanaScoreItem.objects.create(
+                submission=sub,
+                sequence_order=seq,
+                chest_a_execution=None,
+                chest_a_bv=declared_bv,
+                chest_b_execution=None,
+                chest_b_bv=declared_bv,
+                execution_score=Decimal('0.00'),
+                base_value=declared_bv,
+                formation_score=Decimal('0.00'),
+                is_valid=is_valid,
+                invalid_reason=invalid_reason,
+                raw_item_score=Decimal('0.000'),
+                effective_item_score=Decimal('0.000'),
+                is_zero=False,
+                is_draft=True,
+                is_locked=False
+            )
+            all_score_items[seq] = score_item
+        else:
+            update_fields = []
+            if score_item.base_value != declared_bv:
+                score_item.base_value = declared_bv
+                score_item.chest_a_bv = declared_bv
+                score_item.chest_b_bv = declared_bv
+                update_fields.extend(['base_value', 'chest_a_bv', 'chest_b_bv'])
+            if score_item.is_valid != is_valid or score_item.invalid_reason != invalid_reason:
+                score_item.is_valid = is_valid
+                score_item.invalid_reason = invalid_reason
+                update_fields.extend(['is_valid', 'invalid_reason'])
+
+            if score_item.chest_a_execution is not None and score_item.chest_b_execution is not None:
+                avg_exec = (score_item.chest_a_execution + score_item.chest_b_execution) / Decimal('2.0')
+                raw = round(avg_exec * score_item.base_value, 3)
+                eff = Decimal('0.000') if not is_valid else raw
+            else:
+                avg_exec = Decimal('0.00')
+                raw = Decimal('0.000')
+                eff = Decimal('0.000')
+
+            if score_item.execution_score != avg_exec:
+                score_item.execution_score = avg_exec
+                update_fields.append('execution_score')
+            if score_item.raw_item_score != raw:
+                score_item.raw_item_score = raw
+                update_fields.append('raw_item_score')
+            if score_item.effective_item_score != eff:
+                score_item.effective_item_score = eff
+                update_fields.append('effective_item_score')
+            if update_fields:
+                score_item.save(update_fields=update_fields)
+
+        is_completed = (
+            score_item.chest_a_execution is not None and score_item.chest_b_execution is not None
+        ) or score_item.is_zero or score_item.is_locked
+
+        items_data.append({
+            'seq': seq,
+            'pose': pose_seq,
+            'code': declared_code,
+            'name': declared_name,
+            'image_url': img_url,
+            'score_item': score_item,
+            'is_valid': is_valid,
+            'invalid_reason': invalid_reason,
+            'is_completed': is_completed,
+            'is_zero': score_item.is_zero,
+        })
+
+    asanas_json_list = []
+    for d in items_data:
+        asanas_json_list.append({
+            'seq': d['seq'],
+            'code': d['code'],
+            'name': d['name'],
+            'bv': float(d['score_item'].base_value),
+            'p1': float(d['score_item'].chest_a_execution) if d['score_item'].chest_a_execution is not None else None,
+            'p2': float(d['score_item'].chest_b_execution) if d['score_item'].chest_b_execution is not None else None,
+            'avg_exec': float(d['score_item'].execution_score) if d['score_item'].execution_score is not None else None,
+            'eff': float(d['score_item'].effective_item_score),
+            'raw': float(d['score_item'].raw_item_score),
+            'is_valid': d['is_valid'],
+            'invalid_reason': d['invalid_reason'],
+            'is_completed': d['is_completed'],
+            'is_zero': d['score_item'].is_zero,
+            'is_locked': d['score_item'].is_locked or sub.is_locked,
+            'image_url': d['image_url'] or '',
+        })
+    asanas_json = json.dumps(asanas_json_list)
+
+    score_item = all_score_items.get(current_seq)
+    pose = AsanaSequenceItem.objects.filter(event_entry=entry, sequence_order=current_seq).first()
+
+    if request.method == 'POST' and sub and not sub.is_locked:
+        is_ajax = (request.headers.get('x-requested-with') == 'XMLHttpRequest') or (request.POST.get('is_ajax') == '1')
         action = request.POST.get('action')
-        exec_val = Decimal(request.POST.get('exec_score', '8.00'))
-        bv_val = Decimal(request.POST.get('bv_score', '0.80'))
-        eff = round(exec_val * bv_val, 3)
 
-        AsanaScoreItem.objects.update_or_create(
-            submission=sub,
-            sequence_order=current_seq,
-            defaults={'execution_score': exec_val, 'base_value': bv_val, 'effective_item_score': eff}
-        )
+        item_seq = request.POST.get('item_seq')
+        if item_seq:
+            try:
+                seq_idx = int(item_seq)
+            except (ValueError, TypeError):
+                seq_idx = current_seq
+        else:
+            seq_idx = current_seq
+
+        raw_p1 = request.POST.get('chest_a_exec')
+        raw_p2 = request.POST.get('chest_b_exec')
+        raw_bv = request.POST.get('bv_score')
+
+        # Strict 0.25 validation for Rhythmic Pair D execution scores
+        for raw_val, label in [(raw_p1, "Player 1 execution score"), (raw_p2, "Player 2 execution score")]:
+            if raw_val is not None and str(raw_val).strip() != '':
+                try:
+                    dec_val = Decimal(str(raw_val).strip())
+                    if not is_quarter_point(dec_val):
+                        msg = f"Invalid {label} entered. Scores must be in exact increments of 0.25 (e.g. 7.00, 7.25, 7.50, 7.75)."
+                        if is_ajax:
+                            return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                        messages.error(request, msg)
+                        return redirect(f"/scoring/rhythmic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+                except Exception:
+                    msg = f"Invalid format for {label}."
+                    if is_ajax:
+                        return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                    messages.error(request, msg)
+                    return redirect(f"/scoring/rhythmic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+
+        # Check mandatory scoring on submit_sheet
+        if action == 'submit_sheet':
+            unentered = [it for it in sub.items.all() if (it.chest_a_execution is None or it.chest_b_execution is None) and not it.is_zero and not it.is_locked]
+            if unentered:
+                msg = f"Cannot submit sheet: {len(unentered)} asana(s) have unentered scores. Every asana must be scored before submission."
+                if is_ajax:
+                    return JsonResponse({'status': 'error', 'message': msg}, status=400)
+                messages.error(request, msg)
+                return redirect(f"/scoring/rhythmic-pair-d/?perf_id={perf.id}&seq={current_seq}")
+
+        c_item = all_score_items.get(seq_idx)
+        if c_item and (raw_p1 is not None or raw_p2 is not None):
+            p1_val = None
+            if raw_p1 is not None and str(raw_p1).strip() != '':
+                try:
+                    p1_val = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(str(raw_p1).strip())))
+                except Exception:
+                    p1_val = c_item.chest_a_execution
+            elif raw_p1 is not None and str(raw_p1).strip() == '':
+                p1_val = None
+            else:
+                p1_val = c_item.chest_a_execution
+
+            p2_val = None
+            if raw_p2 is not None and str(raw_p2).strip() != '':
+                try:
+                    p2_val = min(Decimal('10.00'), max(Decimal('0.00'), Decimal(str(raw_p2).strip())))
+                except Exception:
+                    p2_val = c_item.chest_b_execution
+            elif raw_p2 is not None and str(raw_p2).strip() == '':
+                p2_val = None
+            else:
+                p2_val = c_item.chest_b_execution
+
+            if raw_bv is not None:
+                try:
+                    bv_val = Decimal(raw_bv)
+                except Exception:
+                    bv_val = c_item.base_value
+            else:
+                bv_val = c_item.base_value
+
+            if p1_val is not None and p2_val is not None:
+                avg_exec = (p1_val + p2_val) / Decimal('2.0')
+                raw_score = round(avg_exec * bv_val, 3)
+                eff_score = Decimal('0.000') if not c_item.is_valid else raw_score
+                is_zero_val = (p1_val == Decimal('0.00') and p2_val == Decimal('0.00'))
+            else:
+                avg_exec = None
+                raw_score = Decimal('0.000')
+                eff_score = Decimal('0.000')
+                is_zero_val = False
+
+            c_item.chest_a_execution = p1_val
+            c_item.chest_a_bv = bv_val
+            c_item.chest_b_execution = p2_val
+            c_item.chest_b_bv = bv_val
+            c_item.execution_score = avg_exec
+            c_item.base_value = bv_val
+            c_item.raw_item_score = raw_score
+            c_item.effective_item_score = eff_score
+            c_item.is_zero = is_zero_val
+            c_item.save()
+
+        # Recalculate submission totals
+        total_raw = sum(it.raw_item_score for it in sub.items.all())
+        total_eff = sum(it.effective_item_score for it in sub.items.all())
+        sub.raw_total = total_raw
+        sub.effective_total = total_eff
+        sub.save(update_fields=['raw_total', 'effective_total'])
+
+        if is_ajax:
+            if action == 'submit_sheet':
+                sub.items.all().update(is_draft=False, is_submitted=True, is_locked=True, submitted_at=timezone.now())
+                sub.is_draft = False
+                sub.is_submitted = True
+                sub.is_locked = True
+                sub.submitted_at = timezone.now()
+                sub.save()
+                if sub.performance:
+                    calculate_performance_score(sub.performance)
+                return JsonResponse({
+                    'status': 'success',
+                    'action': 'submit_sheet',
+                    'message': f"Rhythmic Pair D marks submitted and locked! Total: {total_eff:.3f}",
+                    'total_effective': float(total_eff),
+                    'is_locked': True,
+                })
+            else:
+                saved_item = all_score_items.get(seq_idx)
+                completed_count_now = sum(1 for it in sub.items.all() if (it.chest_a_execution is not None and it.chest_b_execution is not None) or it.is_zero or it.is_locked)
+                is_item_done = bool(saved_item and ((saved_item.chest_a_execution is not None and saved_item.chest_b_execution is not None) or saved_item.is_zero or saved_item.is_locked))
+                return JsonResponse({
+                    'status': 'success',
+                    'action': 'save_item',
+                    'seq': seq_idx,
+                    'p1': float(saved_item.chest_a_execution) if (saved_item and saved_item.chest_a_execution is not None) else None,
+                    'p2': float(saved_item.chest_b_execution) if (saved_item and saved_item.chest_b_execution is not None) else None,
+                    'avg_exec': float(saved_item.execution_score) if (saved_item and saved_item.execution_score is not None) else None,
+                    'bv': float(saved_item.base_value) if (saved_item and saved_item.base_value is not None) else 0.0,
+                    'effective_item_score': float(saved_item.effective_item_score) if saved_item else 0.0,
+                    'raw_item_score': float(saved_item.raw_item_score) if saved_item else 0.0,
+                    'total_effective': float(total_eff),
+                    'is_completed': is_item_done,
+                    'completed_count': completed_count_now,
+                })
 
         if action == 'submit_sheet':
-            total = sum(item.effective_item_score for item in sub.items.all())
-            sub.raw_total = total
-            sub.effective_total = total
+            sub.items.all().update(is_draft=False, is_submitted=True, is_locked=True, submitted_at=timezone.now())
             sub.is_draft = False
             sub.is_submitted = True
             sub.is_locked = True
-            sub.submitted_at = datetime.datetime.now()
+            sub.submitted_at = timezone.now()
             sub.save()
             if sub.performance:
                 calculate_performance_score(sub.performance)
-            messages.success(request, f"Rhythmic Pair D marks submitted and locked! Total: {total:.3f}")
-            return redirect(request.path)
+            messages.success(request, f"Rhythmic Pair D marks submitted and locked! Total: {total_eff:.3f}")
+            return redirect(f"/scoring/rhythmic-pair-d/?perf_id={perf.id}&seq={current_seq}")
         else:
             messages.success(request, f"Rhythmic Pair marks saved for Item #{current_seq}.")
             next_seq = min(10, current_seq + 1)
             return redirect(f"/scoring/rhythmic-pair-d/?seq={next_seq}&perf_id={perf.id if perf else ''}")
+
+    # Calculate totals for rendering
+    total_effective = sum(d['score_item'].effective_item_score for d in items_data)
+    completed_count = sum(1 for d in items_data if d['is_completed'])
 
     return render(request, 'scoring/rhythmic_pair_d.html', {
         'batch': batch,
@@ -1544,8 +2250,14 @@ def scoring_rhythmic_pair_d(request):
         'perf': perf,
         'sub': sub,
         'current_seq': current_seq,
+        'total_items': total_items,
         'score_item': score_item,
         'pose': pose,
+        'items_data': items_data,
+        'asanas_json': asanas_json,
+        'total_effective': total_effective,
+        'completed_count': completed_count,
+        'is_locked': sub.is_locked,
     })
 
 @role_required(RoleChoices.ADMIN, RoleChoices.TIME_JUDGE, RoleChoices.CD, 'APPROVED_JUDGE')
@@ -2744,6 +3456,11 @@ def scoring_evaluator(request, perf_id=None):
             )
             return render(request, '403.html', {'message': "Access Denied: Cannot access another evaluator's workspace."}, status=403)
 
+        # Determine if artistic pair event
+        is_artistic_pair = bool(entry and entry.event_config and entry.event_config.event_type == 'ARTISTIC_PAIR')
+        is_rhythmic_pair = bool(entry and entry.event_config and entry.event_config.event_type == 'RHYTHMIC_PAIR')
+        is_pair = is_artistic_pair or is_rhythmic_pair
+
         item_count = 10
         items = []
         if sub and entry:
@@ -2765,11 +3482,15 @@ def scoring_evaluator(request, perf_id=None):
                         img_url = pose_seq.declared_asana.image_url
                 
                 # Check sequence incident for this asana
-                seq_inc = EvaluatorIncident.objects.filter(
-                    performance=perf,
-                    incident_type=IncidentType.SEQUENCE_CHANGE,
-                    affected_item_numbers=str(seq)
-                ).first()
+                seq_inc_filter = {
+                    'performance': perf,
+                    'incident_type': IncidentType.SEQUENCE_CHANGE,
+                    'affected_item_numbers': str(seq),
+                }
+                if is_artistic_pair:
+                    target_player = 'P2' if eval_role == 'EVALUATOR_2' else 'P1'
+                    seq_inc_filter['player_target__in'] = [target_player, 'BOTH']
+                seq_inc = EvaluatorIncident.objects.filter(**seq_inc_filter).first()
                 seq_pen = int(seq_inc.penalty_marks) if seq_inc else 0
                 is_dq = bool(seq_inc and seq_inc.evidence_notes == 'DQ')
 
@@ -2783,6 +3504,35 @@ def scoring_evaluator(request, perf_id=None):
                     'seq_penalty': seq_pen,
                     'is_dq': is_dq,
                 })
+
+        # Routine-level sequence and other penalties for this evaluator
+        target_player = ('P2' if eval_role == 'EVALUATOR_2' else 'P1') if is_artistic_pair else 'SOLO'
+        routine_seq_inc = EvaluatorIncident.objects.filter(
+            performance=perf,
+            reporting_evaluator=request.user,
+            incident_type=IncidentType.SEQUENCE_CHANGE
+        ).first()
+        if not routine_seq_inc and is_artistic_pair:
+            routine_seq_inc = EvaluatorIncident.objects.filter(
+                performance=perf,
+                player_target=target_player,
+                incident_type=IncidentType.SEQUENCE_CHANGE
+            ).first()
+        seq_penalty = int(routine_seq_inc.penalty_marks) if routine_seq_inc else 0
+
+        routine_other_inc = EvaluatorIncident.objects.filter(
+            performance=perf,
+            reporting_evaluator=request.user,
+            incident_type=IncidentType.OTHER_RULE
+        ).first()
+        if not routine_other_inc and is_artistic_pair:
+            routine_other_inc = EvaluatorIncident.objects.filter(
+                performance=perf,
+                player_target=target_player,
+                incident_type=IncidentType.OTHER_RULE
+            ).first()
+        other_penalty = routine_other_inc.penalty_marks if routine_other_inc else Decimal('0.00')
+        other_reason = routine_other_inc.evidence_notes if routine_other_inc else ''
 
         if request.method == 'POST' and sub:
             action = request.POST.get('action')
@@ -2806,23 +3556,77 @@ def scoring_evaluator(request, perf_id=None):
                     defaults=item_defaults
                 )
 
-                # Synchronize to all D-Judges for this performance & sequence
-                d_items = AsanaScoreItem.objects.filter(
-                    submission__performance=perf,
-                    submission__judge_role__startswith='D',
-                    sequence_order=seq
+            # Sequence change penalty
+            post_seq_pen = request.POST.get('seq_penalty', '0')
+            if post_seq_pen == 'DQ':
+                EvaluatorIncident.objects.update_or_create(
+                    performance=perf,
+                    incident_type=IncidentType.SEQUENCE_CHANGE,
+                    evaluator_seat=eval_role,
+                    defaults={
+                        'chest_number': entry.chest_number if entry else str(perf.id),
+                        'reporting_evaluator': request.user,
+                        'player_target': target_player,
+                        'penalty_marks': Decimal('0.00'),
+                        'evidence_notes': 'DQ',
+                        'chief_decision': 'APPROVED',
+                    }
                 )
-                for d_item in d_items:
-                    if not is_valid_val:
-                        d_item.is_valid = False
-                        d_item.invalid_reason = reason_val or "Evaluator Confirmed Invalid Asana"
-                        d_item.effective_item_score = Decimal('0.000')
-                    else:
-                        d_item.is_valid = True
-                        d_item.invalid_reason = ""
-                        d_item.effective_item_score = quantize_score(d_item.execution_score * d_item.base_value) if d_item.execution_score > 0 else d_item.raw_item_score
-                    d_item.save(update_fields=['is_valid', 'invalid_reason', 'effective_item_score'])
+            else:
+                try:
+                    seq_pen_val = Decimal(post_seq_pen)
+                except Exception:
+                    seq_pen_val = Decimal('0.00')
+                if seq_pen_val > Decimal('0.00'):
+                    EvaluatorIncident.objects.update_or_create(
+                        performance=perf,
+                        incident_type=IncidentType.SEQUENCE_CHANGE,
+                        evaluator_seat=eval_role,
+                        defaults={
+                            'chest_number': entry.chest_number if entry else str(perf.id),
+                            'reporting_evaluator': request.user,
+                            'player_target': target_player,
+                            'penalty_marks': seq_pen_val,
+                            'evidence_notes': f'-{seq_pen_val} marks sequence change penalty',
+                            'chief_decision': 'APPROVED',
+                        }
+                    )
+                else:
+                    EvaluatorIncident.objects.filter(
+                        performance=perf,
+                        incident_type=IncidentType.SEQUENCE_CHANGE,
+                        evaluator_seat=eval_role
+                    ).delete()
 
+            # Other technical penalties
+            other_pen_str = request.POST.get('other_penalty', '0.00').strip()
+            other_reason_str = request.POST.get('other_reason', '').strip()
+            try:
+                other_marks = Decimal(other_pen_str)
+            except Exception:
+                other_marks = Decimal('0.00')
+            if other_marks > Decimal('0.00'):
+                EvaluatorIncident.objects.update_or_create(
+                    performance=perf,
+                    incident_type=IncidentType.OTHER_RULE,
+                    evaluator_seat=eval_role,
+                    defaults={
+                        'chest_number': entry.chest_number if entry else str(perf.id),
+                        'reporting_evaluator': request.user,
+                        'player_target': target_player,
+                        'penalty_marks': other_marks,
+                        'evidence_notes': other_reason_str or 'Other technical penalty',
+                        'chief_decision': 'APPROVED',
+                    }
+                )
+            else:
+                EvaluatorIncident.objects.filter(
+                    performance=perf,
+                    incident_type=IncidentType.OTHER_RULE,
+                    evaluator_seat=eval_role
+                ).delete()
+
+            # Calculate and save evaluator totals
             sub.raw_total = Decimal(str(invalid_count))
             sub.effective_total = Decimal(str(invalid_count * 2))
             if action == 'submit_sheet':
@@ -2833,7 +3637,7 @@ def scoring_evaluator(request, perf_id=None):
                 sub.save()
                 if sub.performance:
                     calculate_performance_score(sub.performance)
-                messages.success(request, f"Evaluator sheet submitted and locked! Invalid items flagged: {invalid_count}")
+                messages.success(request, f"{'Evaluator 2 (Player 2)' if eval_role == 'EVALUATOR_2' else ('Evaluator 1 (Player 1)' if is_artistic_pair else 'Evaluator')} sheet submitted and locked! Invalid items flagged: {invalid_count}")
                 redirect_url = request.path
                 params = []
                 if perf_id:
@@ -2844,7 +3648,10 @@ def scoring_evaluator(request, perf_id=None):
                     redirect_url += '?' + '&'.join(params)
                 return redirect(redirect_url)
             else:
+                sub.is_draft = True
                 sub.save()
+                if sub.performance:
+                    calculate_performance_score(sub.performance)
                 messages.success(request, f"Evaluator draft saved. Invalid items: {invalid_count}")
                 redirect_url = request.path
                 params = []
@@ -2856,6 +3663,35 @@ def scoring_evaluator(request, perf_id=None):
                     redirect_url += '?' + '&'.join(params)
                 return redirect(redirect_url)
 
+        # Context athlete data for display
+        player_badge = None
+        assigned_athlete = None
+        if is_artistic_pair:
+            if eval_role == 'EVALUATOR_2':
+                assigned_athlete = entry.partner_athlete if entry else None
+                player_badge = {
+                    'role_name': 'Evaluator 2',
+                    'player_label': 'Player 2',
+                    'band_color': 'Blue',
+                    'band_class': 'bg-blue-600 text-white border-blue-700',
+                    'badge_bg': 'bg-blue-50 text-blue-900 border-blue-200',
+                    'athlete_name': assigned_athlete.full_name if assigned_athlete else 'Partner Athlete',
+                    'athlete_id': assigned_athlete.public_athlete_id if assigned_athlete else '--',
+                    'chest_number': entry.chest_number if entry else '--',
+                }
+            else:
+                assigned_athlete = entry.registration.athlete if (entry and entry.registration) else None
+                player_badge = {
+                    'role_name': 'Evaluator 1',
+                    'player_label': 'Player 1',
+                    'band_color': 'Red',
+                    'band_class': 'bg-red-600 text-white border-red-700',
+                    'badge_bg': 'bg-red-50 text-red-900 border-red-200',
+                    'athlete_name': assigned_athlete.full_name if assigned_athlete else 'Player 1',
+                    'athlete_id': assigned_athlete.public_athlete_id if assigned_athlete else '--',
+                    'chest_number': entry.chest_number if entry else '--',
+                }
+
         return render(request, 'scoring/evaluator.html', {
             'is_traditional': False,
             'batch': batch,
@@ -2864,6 +3700,12 @@ def scoring_evaluator(request, perf_id=None):
             'sub': sub,
             'items': items,
             'item_count': item_count,
+            'eval_role': eval_role,
+            'is_artistic_pair': is_artistic_pair,
+            'player_badge': player_badge,
+            'seq_penalty': seq_penalty,
+            'other_penalty': other_penalty,
+            'other_reason': other_reason,
         })
 
 @role_required(RoleChoices.ADMIN, RoleChoices.EVALUATOR, RoleChoices.CD, 'APPROVED_JUDGE')
@@ -3175,6 +4017,10 @@ def scoring_chief_judge(request):
     score_calc = None
     if selected_perf:
         score_calc = calculate_performance_score(selected_perf, persist=False)
+        is_artistic_pair_event = bool(selected_perf and selected_perf.event_entry and selected_perf.event_entry.event_config and selected_perf.event_entry.event_config.event_type == 'ARTISTIC_PAIR')
+        p1_label = f"Evaluator 1 (Player 1 - Red Band)" if is_artistic_pair_event else "Evaluator 1 (Rules/Sequence)"
+        p2_label = f"Evaluator 2 (Player 2 - Blue Band)" if is_artistic_pair_event else "Evaluator 2 (Pair Sync)"
+
         # Enrich seat_status with official assigned judge names and friendly role labels
         seat_judge_map = {
             'D1_JUDGE': ('D1 Judge (Difficulty)', getattr(assigned_panel.d1_judge, 'full_name', 'D1 Official')),
@@ -3184,8 +4030,8 @@ def scoring_chief_judge(request):
             'D5_JUDGE': ('D5 Judge (Difficulty)', getattr(assigned_panel.d5_judge, 'full_name', 'D5 Official')),
             'TIME_JUDGE': ('Time Judge 1 (Hold Timer)', getattr(assigned_panel.time_judge, 'full_name', 'Time Official')),
             'TIME_JUDGE_2': ('Time Judge 2 (Routine)', getattr(assigned_panel.time_judge_2, 'full_name', 'Time Official 2')),
-            'EVALUATOR': ('Evaluator 1 (Rules/Sequence)', getattr(assigned_panel.evaluator, 'full_name', 'Evaluator')),
-            'EVALUATOR_2': ('Evaluator 2 (Pair Sync)', getattr(assigned_panel.evaluator_2, 'full_name', 'Evaluator 2')),
+            'EVALUATOR': (p1_label, getattr(assigned_panel.evaluator, 'full_name', 'Evaluator 1')),
+            'EVALUATOR_2': (p2_label, getattr(assigned_panel.evaluator_2, 'full_name', 'Evaluator 2')),
             'ARTISTRY_JUDGE': ('Artistry Judge 1', getattr(assigned_panel.artistry_judge, 'full_name', 'Artistry Official')),
             'ARTISTRY_JUDGE_2': ('Artistry Judge 2', getattr(assigned_panel.artistry_judge_2, 'full_name', 'Artistry Official 2')),
         }
@@ -3394,6 +4240,21 @@ def judge_my_scores(request):
                 'submissions': []
             }
 
+        # Check if pair event
+        evt_type = perf.event_entry.event_config.event_type if (perf and perf.event_entry and perf.event_entry.event_config) else ''
+        is_artistic_pair = (evt_type == 'ARTISTIC_PAIR')
+        is_rhythmic_pair = (evt_type == 'RHYTHMIC_PAIR')
+        is_pair = is_artistic_pair or is_rhythmic_pair
+
+        p1_name = "Player 1"
+        p2_name = "Player 2"
+        if is_pair and perf and perf.event_entry:
+            ee = perf.event_entry
+            if ee.registration and ee.registration.athlete:
+                p1_name = ee.registration.athlete.full_name
+            if ee.partner_athlete:
+                p2_name = ee.partner_athlete.full_name
+
         # Pre-resolve asana codes and names for each item
         items_detail = []
         for itm in s.items.all().order_by('sequence_order'):
@@ -3412,6 +4273,9 @@ def judge_my_scores(request):
                 'is_compulsory': getattr(pose, 'is_compulsory', None),
                 'posture': itm.posture_score,
                 'stability': itm.stability_score,
+                'p1_exec': itm.chest_a_execution,
+                'p2_exec': itm.chest_b_execution,
+                'formation_score': itm.formation_score,
                 'timing_contrib': itm.timing_contrib if hasattr(itm, 'timing_contrib') else itm.timing_contribution,
                 'hold_duration': itm.hold_duration_seconds,
                 'base_value': itm.base_value,
@@ -3426,6 +4290,11 @@ def judge_my_scores(request):
             'entry': perf.event_entry if perf else None,
             'chest_number': perf.chest_number if perf else '--',
             'athlete_name': perf.event_entry.display_names if (perf and perf.event_entry) else 'Athlete',
+            'is_pair': is_pair,
+            'is_artistic_pair': is_artistic_pair,
+            'is_rhythmic_pair': is_rhythmic_pair,
+            'p1_name': p1_name,
+            'p2_name': p2_name,
             'role_label': s.get_judge_role_display() if hasattr(s, 'get_judge_role_display') else s.judge_role,
             'items': items_detail,
             'effective_total': s.effective_total,

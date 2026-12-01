@@ -63,10 +63,25 @@
                 margin-left: -280px;
             }
         }
+
+        /* Viewport optimization for Scoring Desks at 100% Zoom */
+        body.scoring-desk-body {
+            overflow-x: hidden;
+        }
+        @media (min-width: 1024px) {
+            body.scoring-desk-body #mainContentWrapper {
+                max-height: 100vh;
+                overflow: hidden;
+            }
+            body.scoring-desk-body main {
+                max-height: calc(100vh - 4rem);
+                overflow-y: auto;
+            }
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-[#f8fafc] text-slate-800 antialiased min-h-screen {% if show_sidebar and not hide_navbar %}flex font-sans overflow-x-hidden{% else %}flex flex-col font-sans{% endif %}">
+<body class="bg-[#f8fafc] text-slate-800 antialiased min-h-screen {% if show_sidebar and not hide_navbar %}flex font-sans overflow-x-hidden{% else %}flex flex-col font-sans{% endif %} {% if is_scoring_desk %}scoring-desk-body{% endif %}">
 
 {% if show_sidebar and not hide_navbar %}
     <!-- Unified Role-Aware Left Navigation Sidebar matching Reference UI -->
@@ -92,7 +107,7 @@
     {% endif %}
 
     <!-- Main Content Area -->
-    <main class="{% if show_sidebar and not hide_navbar %}flex-1 bg-[#f8fafc] p-4 sm:p-6 lg:p-8 min-w-0 overflow-y-auto{% else %}flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6{% endif %}">
+    <main class="{% if is_scoring_desk %}flex-1 w-full bg-[#f8fafc] px-3 py-2 sm:px-5 sm:py-2.5 min-w-0 overflow-y-auto{% elif show_sidebar and not hide_navbar %}flex-1 bg-[#f8fafc] p-4 sm:p-6 lg:p-8 min-w-0 overflow-y-auto{% else %}flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6{% endif %}">
         {% block content %}{% endblock %}
     </main>
 
@@ -112,6 +127,7 @@
     {% endif %}
 </div>
 
+    <script src="{% static 'js/quarter_input.js' %}"></script>
     <script>
         lucide.createIcons();
     </script>

@@ -65,6 +65,11 @@
                     <i data-lucide="list-checks" class="w-4 h-4 text-indigo-600"></i>
                     <span>Event Entries Roll</span>
                 </a>
+                <button type="button" onclick="copyPublicAthleteRegistrationLink(this)"
+                   class="px-3.5 py-2 text-xs font-bold text-slate-800 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
+                    <i data-lucide="share-2" class="w-4 h-4 text-teal-700"></i>
+                    <span id="athListRegCopy">Copy Reg Link</span>
+                </button>
                 <a href="{% url 'athlete_register_step1' %}" 
                    class="px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-xl shadow-xs transition flex items-center space-x-1.5">
                     <i data-lucide="user-plus" class="w-4 h-4"></i>
@@ -621,5 +626,23 @@
             }
         });
     });
+
+    function copyPublicAthleteRegistrationLink(btn) {
+        const regUrl = window.location.origin + "{% url 'athlete_register_step1' %}";
+        navigator.clipboard.writeText(regUrl).then(function() {
+            const textSpan = document.getElementById('athListRegCopy');
+            if (textSpan) {
+                const originalText = textSpan.innerText;
+                textSpan.innerText = 'Copied!';
+                btn.classList.add('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+                setTimeout(function() {
+                    textSpan.innerText = originalText;
+                    btn.classList.remove('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+                }, 2500);
+            }
+        }).catch(function(err) {
+            prompt('Copy athlete registration link:', regUrl);
+        });
+    }
 </script>
 {% endblock %}

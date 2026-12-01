@@ -5,12 +5,12 @@
 
 {% block content %}
 {% include 'scoring/interruption_banner.html' %}
-<div class="max-w-[1600px] mx-auto space-y-4 py-2">
+<div class="w-full space-y-2 py-0.5">
     {% if is_traditional %}
     <!-- TRADITIONAL MULTI-ATHLETE (3-5 PLAYERS) EVALUATOR DESK -->
     
     <!-- Top Metadata Card -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div class="bg-white rounded-xl border border-slate-200/90 p-3 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="space-y-1">
             <div class="flex items-center space-x-2.5 flex-wrap gap-y-1">
                 <a href="{% url 'judge_portal' %}#panels" class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
@@ -267,7 +267,7 @@
     {% else %}
     <!-- NON-TRADITIONAL (ARTISTIC SINGLE / PAIR / RHYTHMIC) ROUTINE VIEW -->
     <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="flex items-center space-x-5 text-xs">
+        <div class="flex items-center space-x-5 text-xs flex-wrap gap-y-2">
             <div>
                 <span class="text-slate-400 block font-medium text-[10px] uppercase">Event</span>
                 <span class="text-base font-bold text-slate-900">{{ entry.event_config.get_event_type_display|default:"Artistic Yogasana" }}</span>
@@ -280,6 +280,20 @@
                 <span class="text-slate-400 block font-medium text-[10px] uppercase">Athlete / Pair</span>
                 <span class="text-sm font-bold text-slate-800">{{ entry.display_names|default:entry.registration.athlete.full_name|default:"Performer" }}</span>
             </div>
+
+            {% if is_artistic_pair and player_badge %}
+            <div class="border-l border-slate-200 pl-4 py-0.5">
+                <span class="text-slate-400 block font-medium text-[10px] uppercase tracking-wider">Assigned Evaluator Seat & Target Player</span>
+                <div class="flex items-center space-x-2 mt-0.5">
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-black tracking-wide border {{ player_badge.band_class }}">
+                        {{ player_badge.player_label }} ({{ player_badge.band_color }} Wrist Band)
+                    </span>
+                    <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold border {{ player_badge.badge_bg }}">
+                        {{ player_badge.role_name }}: {{ player_badge.athlete_name }}
+                    </span>
+                </div>
+            </div>
+            {% endif %}
         </div>
 
         <div class="flex items-center space-x-3">
@@ -287,8 +301,12 @@
                 <i data-lucide="book-open" class="w-3.5 h-3.5 text-indigo-700"></i>
                 <span>Master Roll Reference</span>
             </a>
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-100 text-indigo-900 border border-indigo-200">
-                Evaluator Routine Verification (10 Asanas)
+            <span class="px-3 py-1 rounded-full text-xs font-bold {% if is_artistic_pair %}{% if eval_role == 'EVALUATOR_2' %}bg-blue-100 text-blue-900 border border-blue-300{% else %}bg-red-100 text-red-900 border border-red-300{% endif %}{% else %}bg-indigo-100 text-indigo-900 border border-indigo-200{% endif %}">
+                {% if is_artistic_pair %}
+                    {{ player_badge.role_name }} &bull; {{ player_badge.player_label }} Audit
+                {% else %}
+                    Evaluator Routine Verification (10 Asanas)
+                {% endif %}
             </span>
             {% if sub.is_locked or sub.is_submitted %}
             <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
@@ -305,67 +323,76 @@
     <form method="POST">
         {% csrf_token %}
         <!-- 10 Asanas Visual Cards Grid: Displaying code, reference photograph and validity controls only -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-xs p-4 space-y-3">
-            <div class="border-b border-slate-100 pb-2.5 flex items-center justify-between">
+        <div class="bg-white rounded-xl border border-slate-200/90 overflow-hidden shadow-xs p-3 space-y-2">
+            <div class="border-b border-slate-100 pb-1.5 flex items-center justify-between">
                 <div>
-                    <h2 class="text-sm font-black text-slate-900 uppercase tracking-wider">
-                        Declared Routine Asana Audit (Visual Identification by Code & Photo)
+                    <h2 class="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                        <span>Declared Routine Asana Audit (Visual Identification by Code & Photo)</span>
+                        {% if is_artistic_pair and player_badge %}
+                        <span class="px-1.5 py-0.2 rounded text-[10px] font-bold {{ player_badge.band_class }}">
+                            Evaluating {{ player_badge.player_label }} ({{ player_badge.athlete_name }})
+                        </span>
+                        {% endif %}
                     </h2>
-                    <p class="text-[11px] text-slate-500">
+                    <p class="text-[10px] text-slate-500">
+                        {% if is_artistic_pair %}
+                        Compare declared sequence of {{ player_badge.player_label }} against observed performance. Marking {{ player_badge.player_label }}'s asana Invalid zeroes {{ player_badge.player_label }}'s execution contribution for all D-Judges.
+                        {% else %}
                         Compare declared sequence against observed performance. Marking an asana Invalid zeroes D-Score (0.000) for all D-Judges.
+                        {% endif %}
                     </p>
                 </div>
-                <div class="text-xs font-mono font-bold text-slate-600">
+                <div class="text-[11px] font-mono font-bold text-slate-600">
                     Total: 10 Items
                 </div>
             </div>
 
             <!-- Responsive 5-col grid for all 10 asanas -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                 {% for item in items %}
-                <div class="rounded-xl border p-2.5 transition flex flex-col justify-between space-y-2 relative
+                <div class="rounded-lg border p-1.5 transition flex flex-col justify-between space-y-1 relative
                             {% if not item.score_item.is_valid %}bg-rose-50/50 border-rose-300{% else %}bg-slate-50/70 border-slate-200{% endif %}">
                     
                     <!-- Header: Sequence No & Asana Code -->
                     <div class="flex items-center justify-between">
-                        <span class="w-6 h-6 rounded-md bg-slate-900 text-white font-mono font-black text-xs flex items-center justify-center">
+                        <span class="w-5 h-5 rounded bg-slate-900 text-white font-mono font-black text-[11px] flex items-center justify-center">
                             #{{ item.seq }}
                         </span>
-                        <span class="px-2 py-0.5 rounded bg-teal-50 border border-teal-200 text-teal-900 font-mono font-black text-xs">
+                        <span class="px-1.5 py-0.2 rounded bg-teal-50 border border-teal-200 text-teal-900 font-mono font-black text-[11px]">
                             {{ item.code }}
                         </span>
-                        <span class="text-[10px] font-mono text-slate-500 font-bold">
+                        <span class="text-[9px] font-mono text-slate-500 font-bold">
                             BV: {{ item.bv }}
                         </span>
                     </div>
 
                     <!-- Asana Reference Photograph -->
-                    <div class="w-full h-28 bg-white rounded-lg border border-slate-200 flex items-center justify-center p-1 overflow-hidden">
+                    <div class="w-full h-20 bg-white rounded-md border border-slate-200 flex items-center justify-center p-0.5 overflow-hidden">
                         {% if item.image_url %}
                         <img src="{{ item.image_url }}" alt="{{ item.code }}" class="h-full w-full object-contain">
                         {% else %}
                         <div class="text-center text-slate-400">
-                            <i data-lucide="image" class="w-5 h-5 mx-auto mb-0.5 opacity-40"></i>
-                            <span class="text-[9px] font-mono block">{{ item.code }}</span>
+                            <i data-lucide="image" class="w-4 h-4 mx-auto mb-0.5 opacity-40"></i>
+                            <span class="text-[8px] font-mono block">{{ item.code }}</span>
                         </div>
                         {% endif %}
                     </div>
 
                     <!-- Decision Toggle: Valid / Invalid -->
-                    <div class="space-y-1.5 pt-1">
+                    <div class="space-y-1 pt-0.5">
                         <input type="hidden" name="valid_{{ item.seq }}" id="valid_input_{{ item.seq }}" 
                                value="{% if item.score_item.is_valid %}true{% else %}false{% endif %}">
-                        <div class="grid grid-cols-2 gap-1 bg-white p-0.5 rounded-lg border border-slate-200">
+                        <div class="grid grid-cols-2 gap-1 bg-white p-0.5 rounded border border-slate-200">
                             <button type="button" 
-                                    onclick="setSoloValidity({{ item.seq }}, true)" 
-                                    id="btn_valid_{{ item.seq }}" 
-                                    class="py-1 text-xs font-bold rounded transition text-center {% if item.score_item.is_valid %}bg-teal-800 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                                     onclick="setSoloValidity({{ item.seq }}, true)" 
+                                     id="btn_valid_{{ item.seq }}" 
+                                     class="py-0.5 text-[11px] font-bold rounded transition text-center {% if item.score_item.is_valid %}bg-teal-800 text-white shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                                 Valid
                             </button>
                             <button type="button" 
-                                    onclick="setSoloValidity({{ item.seq }}, false)" 
-                                    id="btn_invalid_{{ item.seq }}" 
-                                    class="py-1 text-xs font-bold rounded transition text-center {% if not item.score_item.is_valid %}bg-rose-700 text-white shadow-xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
+                                     onclick="setSoloValidity({{ item.seq }}, false)" 
+                                     id="btn_invalid_{{ item.seq }}" 
+                                     class="py-0.5 text-[11px] font-bold rounded transition text-center {% if not item.score_item.is_valid %}bg-rose-700 text-white shadow-2xs{% else %}text-slate-600 hover:text-slate-900{% endif %}">
                                 Invalid
                             </button>
                         </div>
@@ -374,8 +401,8 @@
                         <div id="reason_container_{{ item.seq }}" class="{% if item.score_item.is_valid %}hidden{% endif %}">
                             <input type="text" name="reason_{{ item.seq }}" id="reason_input_{{ item.seq }}"
                                    value="{{ item.score_item.invalid_reason|default:'' }}" 
-                                   placeholder="Reason (zeroes D-item)..."
-                                   class="w-full px-2 py-1 border border-rose-300 rounded text-[11px] outline-none text-rose-900 bg-white">
+                                   placeholder="Reason..."
+                                   class="w-full px-1.5 py-0.5 border border-rose-300 rounded text-[10px] outline-none text-rose-900 bg-white">
                         </div>
                     </div>
                 </div>
@@ -384,14 +411,14 @@
         </div>
 
         <!-- Penalties Module -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-3 mt-4">
-            <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">
+        <div class="bg-white rounded-xl border border-slate-200/90 p-3 shadow-xs space-y-2 mt-2.5">
+            <h3 class="text-[11px] font-bold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-1.5">
                 Routine Infractions & Sequence Penalties
             </h3>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="bg-amber-50/70 p-3 rounded-xl border border-amber-200 space-y-1.5">
-                    <span class="text-xs font-bold text-amber-900 block">Sequence Change Penalty</span>
-                    <select name="seq_penalty" class="w-full px-2.5 py-1.5 border border-amber-300 rounded-lg text-xs bg-white font-bold text-amber-900">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div class="bg-amber-50/70 p-2.5 rounded-lg border border-amber-200 space-y-1">
+                    <span class="text-[11px] font-bold text-amber-900 block">Sequence Change Penalty</span>
+                    <select name="seq_penalty" class="w-full px-2 py-1 border border-amber-300 rounded-md text-xs bg-white font-bold text-amber-900">
                         <option value="0" {% if seq_penalty == 0 %}selected{% endif %}>No Change (0 marks)</option>
                         <option value="2" {% if seq_penalty == 2 %}selected{% endif %}>1st Sequence Change (-2 marks)</option>
                         <option value="4" {% if seq_penalty == 4 %}selected{% endif %}>2nd Sequence Change (-4 marks)</option>
@@ -400,25 +427,25 @@
                     </select>
                 </div>
 
-                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1.5">
-                    <span class="text-xs font-bold text-slate-800 block">Other Technical Penalties</span>
+                <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 space-y-1">
+                    <span class="text-[11px] font-bold text-slate-800 block">Other Technical Penalties</span>
                     <div class="flex items-center space-x-2">
-                        <input type="number" step="0.25" min="0" max="20" name="other_penalty" value="{{ other_penalty|default:'0.00' }}" placeholder="Marks" class="w-24 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-bold font-mono bg-white">
-                        <input type="text" name="other_reason" value="{{ other_reason|default:'' }}" placeholder="Reason for penalty..." class="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white">
+                        <input type="number" step="0.25" min="0" max="20" name="other_penalty" value="{{ other_penalty|default:'0.00' }}" placeholder="Marks" class="w-20 px-2 py-1 border border-slate-300 rounded-md text-xs font-bold font-mono bg-white">
+                        <input type="text" name="other_reason" value="{{ other_reason|default:'' }}" placeholder="Reason..." class="flex-1 px-2 py-1 border border-slate-300 rounded-md text-xs bg-white">
                     </div>
                 </div>
             </div>
         </div>
 
-        <div class="flex items-center justify-between pt-4">
+        <div class="flex items-center justify-between pt-2.5">
             <a href="{% url 'judge_portal' %}#panels" class="text-xs font-bold text-slate-600 hover:text-slate-900">
                 ← Back to Portal
             </a>
             <div class="flex items-center space-x-2">
-                <button type="submit" name="action" value="save_draft" class="px-5 py-2 border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-50 cursor-pointer">
+                <button type="submit" name="action" value="save_draft" class="px-4 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-50 cursor-pointer">
                     Save Draft
                 </button>
-                <button type="submit" name="action" value="submit_sheet" class="px-6 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer">
+                <button type="submit" name="action" value="submit_sheet" class="px-5 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs cursor-pointer">
                     Submit & Lock Evaluator Sheet
                 </button>
             </div>

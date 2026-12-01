@@ -28,6 +28,10 @@
                 <span class="w-2 h-2 rounded-full {% if championship.status == 'IN_PROGRESS' %}bg-emerald-500 animate-pulse{% else %}bg-slate-400{% endif %}"></span>
                 Status: {{ championship.get_status_display }}
             </span>
+            <button type="button" onclick="copyPublicRegistrationLink(this)" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-lg transition inline-flex items-center gap-1.5 border border-slate-300">
+                <i data-lucide="share-2" class="w-3.5 h-3.5 text-teal-700"></i>
+                <span id="regCopyText">Copy Athlete Reg Link</span>
+            </button>
             <a href="{% url 'cd_corrections' %}" class="px-4 py-2 bg-[#0d5c58] hover:bg-[#09403d] text-white text-xs font-bold rounded-lg shadow-xs transition inline-flex items-center gap-1.5">
                 <i data-lucide="key" class="w-3.5 h-3.5"></i>
                 <span>Correction Desk</span>
@@ -327,4 +331,24 @@
         </div>
     </div>
 </div>
+
+<script>
+function copyPublicRegistrationLink(btn) {
+    const regUrl = window.location.origin + "{% url 'athlete_register_step1' %}";
+    navigator.clipboard.writeText(regUrl).then(function() {
+        const textSpan = document.getElementById('regCopyText');
+        if (textSpan) {
+            const originalText = textSpan.innerText;
+            textSpan.innerText = 'Copied!';
+            btn.classList.add('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+            setTimeout(function() {
+                textSpan.innerText = originalText;
+                btn.classList.remove('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+            }, 2500);
+        }
+    }).catch(function(err) {
+        prompt('Copy athlete registration link:', regUrl);
+    });
+}
+</script>
 {% endblock %}
