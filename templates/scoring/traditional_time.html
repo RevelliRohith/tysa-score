@@ -95,13 +95,18 @@
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold {% if is_compulsory %}bg-indigo-100 text-indigo-800{% else %}bg-purple-100 text-purple-800{% endif %}">
                                 {% if is_compulsory %}Compulsory ({{ target_hold|floatformat:0 }}s){% else %}Optional ({{ target_hold|floatformat:0 }}s){% endif %}
                             </span>
-                            {% if s.sub.is_locked %}
+                            {% if s.perf.status == 'DISQUALIFIED' %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-rose-700 text-white">DISQUALIFIED</span>
+                            {% elif s.perf.is_reinstated %}
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black bg-indigo-100 text-indigo-800">REINSTATED</span>
+                            {% elif s.sub.is_locked %}
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Locked</span>
                             {% else %}
                             <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Active</span>
                             {% endif %}
                         </div>
                     </div>
+                    {% include 'scoring/disqualification_banner.html' with banner_perf=s.perf %}
 
                     <!-- Asana Code & BV (Code only) -->
                     <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
@@ -146,7 +151,8 @@
                                            name="hold_{{ s.entry.id }}" id="input_{{ s.entry.id }}" 
                                            value="{{ s.item.hold_duration_seconds }}" 
                                            oninput="updateDisplayFromInput('{{ s.entry.id }}')"
-                                           class="w-24 text-center px-2 py-1.5 border-2 border-teal-600/70 rounded-lg font-black font-mono text-sm outline-none focus:border-teal-700 bg-white shadow-2xs">
+                                           {% if s.perf.status == 'DISQUALIFIED' %}disabled{% endif %}
+                                           class="w-24 text-center px-2 py-1.5 border-2 border-teal-600/70 rounded-lg font-black font-mono text-sm outline-none focus:border-teal-700 bg-white disabled:bg-slate-100 disabled:text-slate-400 shadow-2xs">
                                     <span class="text-xs font-bold text-slate-500">sec</span>
                                 </div>
                             </div>

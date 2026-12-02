@@ -345,12 +345,12 @@ def run_tests():
     t_valid_res = calculate_traditional_item(
         posture=Decimal('5.50'),
         stability_grace=Decimal('1.80'),
-        timing_contribution=Decimal('0.00'),
+        timing_contribution=Decimal('2.00'),
         base_value=Decimal('1.00'),
         is_invalid=False
     )
-    assert_eq("Traditional item when Evaluator is valid calculates effective score", t_valid_res['effective_item_score'], Decimal('7.300'))
-    assert_eq("Traditional item when Evaluator is valid preserves raw score", t_valid_res['raw_item_score'], Decimal('7.300'))
+    assert_eq("Traditional item when Evaluator is valid calculates effective score", t_valid_res['effective_item_score'], Decimal('9.300'))
+    assert_eq("Traditional item when Evaluator is valid preserves raw score", t_valid_res['raw_item_score'], Decimal('9.300'))
     assert_eq("Traditional item when Evaluator is valid remains valid", t_valid_res['is_invalid'], False)
 
     # When Evaluator marks INVALID: effective D-item score is automatically zeroed to 0.000

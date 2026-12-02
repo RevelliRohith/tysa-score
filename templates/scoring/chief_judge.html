@@ -384,7 +384,20 @@
                 <i data-lucide="broadcast" class="w-4 h-4"></i>
                 <span>Approve & Release Provisional Score</span>
             </button>
-        </form>
+            {% endif %}
+
+            <form method="POST" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="performance_id" value="{{ selected_perf.id }}">
+                <button type="submit" name="action" value="provisional_release"
+                        {% if not score_calc.can_release or selected_perf.status == 'DISQUALIFIED' %}disabled{% endif %}
+                        class="px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition flex items-center space-x-2
+                        {% if score_calc.can_release and selected_perf.status != 'DISQUALIFIED' %}bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer{% else %}bg-slate-200 text-slate-400 cursor-not-allowed{% endif %}">
+                    <i data-lucide="radio" class="w-4 h-4"></i>
+                    <span>{% if selected_perf.status == 'DISQUALIFIED' %}Release Blocked (DISQUALIFIED){% else %}Approve & Release Provisional Score (Chest {{ selected_perf.chest_number }}){% endif %}</span>
+                </button>
+            </form>
+        </div>
     </div>
     {% endif %}
 </div>

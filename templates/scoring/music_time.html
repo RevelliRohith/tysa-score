@@ -240,7 +240,12 @@ function recalcCombinedTiming() {
     }
 
     const otSecs = Math.max(0, d - 180);
-    const otDed = otSecs * 0.5;
+    const isDisqualified = (d > 190);
+    const otDed = isDisqualified ? 0.0 : (otSecs * 0.5);
+    if (isDisqualified) {
+        twMarks = 0.0;
+        bracketText = "DISQUALIFIED (>190s: Exceeded permitted performance time)";
+    }
 
     let taCount = 0;
     for (let i = 1; i <= 10; i++) {

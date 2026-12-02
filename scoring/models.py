@@ -68,6 +68,21 @@ class Performance(models.Model):
     def is_disqualified(self):
         return self.status == PerformanceStatus.DISQUALIFIED
 
+    @property
+    def active_disqualification(self):
+        return self.disqualification_records.filter(is_active=True).order_by('-disqualified_at').first()
+
+    @property
+    def latest_disqualification(self):
+        return self.disqualification_records.order_by('-disqualified_at').first()
+
+    @property
+    def is_reinstated(self):
+        if self.status == PerformanceStatus.DISQUALIFIED:
+            return False
+        latest = self.latest_disqualification
+        return bool(latest and latest.status == 'REINSTATED')
+
 class JudgeSubmission(models.Model):
     performance = models.ForeignKey(Performance, on_delete=models.CASCADE, related_name='submissions')
     judge = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='submissions')
@@ -116,8 +131,8 @@ class AsanaScoreItem(models.Model):
     submitted_at = models.DateTimeField(null=True, blank=True)
     
     # Traditional inputs (Posture max 6.0, Stability max 2.0, Timing contrib read-only max 2.0)
-    posture_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
-    stability_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    posture_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
+    stability_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     timing_contribution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
 
     # Optional detailed execution fields for Traditional (Accuracy /4, Mounting /2, Stability /1, Grace /1)
@@ -127,15 +142,15 @@ class AsanaScoreItem(models.Model):
     detailed_grace = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True)
     
     # Artistic Single & Rhythmic inputs
-    execution_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    execution_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     base_value = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.80'))
     
     # Artistic Pair inputs (Chest A, Chest B, Pair Formation)
-    chest_a_execution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    chest_a_execution = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     chest_a_bv = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1.00'))
-    chest_b_execution = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    chest_b_execution = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     chest_b_bv = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('1.00'))
-    formation_score = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal('0.00'))
+    formation_score = models.DecimalField(max_digits=4, decimal_places=2, null=True, blank=True, default=None)
     
     # Time Judge inputs
     hold_duration_seconds = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0.00'))
@@ -294,3 +309,71 @@ class PerformanceInterruptionLog(models.Model):
 
     def __str__(self):
         return f"{self.action} on Chest {self.performance.chest_number} (Att #{self.attempt_number}) by {self.user}"
+
+
+class DisqualificationSource(models.TextChoices):
+    EVALUATOR = 'EVALUATOR', 'Evaluator'
+    CHIEF_JUDGE = 'CHIEF_JUDGE', 'Chief Judge'
+    AUTOMATIC_TIME_JUDGE = 'AUTOMATIC_TIME_JUDGE', 'Automatic Time Judge'
+
+
+class DisqualificationStatus(models.TextChoices):
+    ACTIVE = 'ACTIVE', 'Active Disqualification'
+    REINSTATED = 'REINSTATED', 'Reinstated'
+
+
+class DisqualificationRecord(models.Model):
+    """
+    Central, auditable disqualification and reinstatement record.
+    Never deleted; original disqualification data and identity snapshots are permanently preserved.
+    Partial unique constraint guarantees at most one active disqualification per Performance.
+    """
+    performance = models.ForeignKey(Performance, on_delete=models.CASCADE, related_name='disqualification_records')
+    event_entry = models.ForeignKey('registrations.EventEntry', on_delete=models.CASCADE, related_name='disqualification_records')
+    championship = models.ForeignKey('championships.Championship', on_delete=models.CASCADE, related_name='disqualification_records')
+    event_config = models.ForeignKey('championships.EventConfiguration', on_delete=models.CASCADE, related_name='disqualification_records')
+    age_category = models.ForeignKey('championships.AgeCategory', on_delete=models.CASCADE, related_name='disqualification_records')
+    round_type = models.CharField(max_length=20)
+    chest_number = models.CharField(max_length=20, blank=True, db_index=True)
+
+    reason = models.TextField()
+    rule_reference = models.CharField(max_length=150, blank=True)
+    source = models.CharField(max_length=30, choices=DisqualificationSource.choices)
+
+    # Disqualifying official snapshot (NULL for fully automated rules unless triggered in user session)
+    disqualified_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='issued_disqualifications'
+    )
+    actor_name_snapshot = models.CharField(max_length=200, blank=True)
+    actor_role_snapshot = models.CharField(max_length=60, blank=True)
+    disqualified_at = models.DateTimeField(auto_now_add=True)
+
+    previous_performance_status = models.CharField(max_length=30, blank=True)
+    status = models.CharField(max_length=20, choices=DisqualificationStatus.choices, default=DisqualificationStatus.ACTIVE, db_index=True)
+    is_active = models.BooleanField(default=True, db_index=True)
+
+    # Reinstatement fields (original DQ fields above remain untouched)
+    reinstated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='reinstated_disqualifications'
+    )
+    reinstated_by_name_snapshot = models.CharField(max_length=200, blank=True)
+    reinstated_by_role_snapshot = models.CharField(max_length=60, blank=True)
+    reinstatement_reason = models.TextField(blank=True)
+    reinstated_at = models.DateTimeField(null=True, blank=True)
+
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ['-disqualified_at', '-id']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['performance'],
+                condition=models.Q(is_active=True),
+                name='unique_active_dq_per_performance'
+            )
+        ]
+
+    def __str__(self):
+        return f"DQ #{self.id} [Chest {self.chest_number}] ({self.get_source_display()} - {self.status})"

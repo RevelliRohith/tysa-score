@@ -504,15 +504,12 @@ def reconcile_music_timing(
 
     reconciled_tw_int = int(reconciled_tw)
 
-    # Check overtime & disqualification (190s threshold)
+    # Check overtime & disqualification (strictly > 190s, i.e. 191s+ triggers automatic DQ)
     is_disqualified = False
     disqualification_reason = ""
-    if reconciled_tw_int >= OVERTIME_DISQUALIFICATION_THRESHOLD:
+    if reconciled_tw_int > OVERTIME_DISQUALIFICATION_THRESHOLD:
         is_disqualified = True
-        disqualification_reason = (
-            f"Overtime exceeded permitted 10-second extension: performance duration was {reconciled_tw_int}s "
-            f"(>= {OVERTIME_DISQUALIFICATION_THRESHOLD}s cutoff)."
-        )
+        disqualification_reason = "Exceeded permitted performance time"
 
     tw_marks = calculate_tw_marks(reconciled_tw)
 
@@ -1044,20 +1041,24 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
 
         def _get_item_marks(itm):
             if not itm:
-                return Decimal('0.000'), Decimal('0.000'), Decimal('0.00')
+                return Decimal('0.000'), Decimal('0.000'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00')
             # Given raw score (posture + stability + time) * bv
             raw = Decimal('0.000')
-            exec_mark = itm.execution_score if itm.execution_score > Decimal('0.00') else Decimal('0.00')
-            if itm.raw_item_score > Decimal('0.000'):
+            exec_mark = itm.execution_score if (itm.execution_score is not None and itm.execution_score > Decimal('0.00')) else Decimal('0.00')
+            p1_mark = itm.chest_a_execution if (itm.chest_a_execution is not None and itm.chest_a_execution > Decimal('0.00')) else Decimal('0.00')
+            p2_mark = itm.chest_b_execution if (itm.chest_b_execution is not None and itm.chest_b_execution > Decimal('0.00')) else Decimal('0.00')
+            formation_mark = itm.formation_score if (itm.formation_score is not None and itm.formation_score > Decimal('0.00')) else Decimal('0.00')
+
+            if itm.raw_item_score is not None and itm.raw_item_score > Decimal('0.000'):
                 raw = itm.raw_item_score
-            elif itm.posture_score > Decimal('0.00') or itm.stability_score > Decimal('0.00'):
-                raw = quantize_score(itm.posture_score + itm.stability_score + (itm.timing_contribution or Decimal('0.00')))
-            elif itm.execution_score > Decimal('0.00'):
-                raw = quantize_score(itm.execution_score * itm.base_value)
+            elif (itm.posture_score is not None and itm.posture_score > Decimal('0.00')) or (itm.stability_score is not None and itm.stability_score > Decimal('0.00')):
+                raw = quantize_score((itm.posture_score or Decimal('0.00')) + (itm.stability_score or Decimal('0.00')) + (itm.timing_contribution or Decimal('0.00')))
+            elif itm.execution_score is not None and itm.execution_score > Decimal('0.00'):
+                raw = quantize_score(itm.execution_score * (itm.base_value or Decimal('1.00')))
             else:
-                raw = itm.effective_item_score
-            eff = itm.effective_item_score
-            return quantize_score(raw), quantize_score(eff), exec_mark
+                raw = itm.effective_item_score or Decimal('0.000')
+            eff = itm.effective_item_score or Decimal('0.000')
+            return quantize_score(raw), quantize_score(eff), exec_mark, p1_mark, p2_mark, formation_mark
 
         d1_itm = items_by_role_seq.get(('D1_JUDGE', seq))
         d2_itm = items_by_role_seq.get(('D2_JUDGE', seq))
@@ -1065,23 +1066,39 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         d4_itm = items_by_role_seq.get(('D4_JUDGE', seq))
         d5_itm = items_by_role_seq.get(('D5_JUDGE', seq))
 
-        d1_raw, d1_val, d1_exec = _get_item_marks(d1_itm)
-        d2_raw, d2_val, d2_exec = _get_item_marks(d2_itm)
-        d3_raw, d3_val, d3_exec = _get_item_marks(d3_itm)
-        d4_raw, d4_val, d4_exec = _get_item_marks(d4_itm)
-        d5_raw, d5_val, d5_exec = _get_item_marks(d5_itm)
+        d1_raw, d1_val, d1_exec, d1_p1, d1_p2, d1_form = _get_item_marks(d1_itm)
+        d2_raw, d2_val, d2_exec, d2_p1, d2_p2, d2_form = _get_item_marks(d2_itm)
+        d3_raw, d3_val, d3_exec, d3_p1, d3_p2, d3_form = _get_item_marks(d3_itm)
+        d4_raw, d4_val, d4_exec, d4_p1, d4_p2, d4_form = _get_item_marks(d4_itm)
+        d5_raw, d5_val, d5_exec, d5_p1, d5_p2, d5_form = _get_item_marks(d5_itm)
         image_url = decl.image_url if decl and hasattr(decl, 'image_url') and decl.image_url else (decl.declared_asana.image_url if decl and getattr(decl, 'declared_asana', None) and hasattr(decl.declared_asana, 'image_url') else '')
 
         # Time judge & Evaluator details for this sequence (checked across draft and submitted sheets)
         time_itm = items_by_role_seq.get(('TIME_JUDGE', seq))
         time_itm_2 = items_by_role_seq.get(('TIME_JUDGE_2', seq))
         eval_itm = items_by_role_seq.get(('EVALUATOR', seq)) or items_by_role_seq.get(('EVALUATOR_1', seq))
+        eval2_itm = items_by_role_seq.get(('EVALUATOR_2', seq))
 
         time_hold = time_itm.hold_duration_seconds if time_itm else None
         time_hold_2 = time_itm_2.hold_duration_seconds if time_itm_2 else None
         time_contrib = time_itm.timing_contribution if time_itm else (time_itm_2.timing_contribution if time_itm_2 else None)
-        is_eval_valid = eval_itm.is_valid if eval_itm else True
-        eval_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
+        
+        is_eval1_valid = eval_itm.is_valid if eval_itm else True
+        eval1_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
+        is_eval2_valid = eval2_itm.is_valid if eval2_itm else True
+        eval2_reason = eval2_itm.invalid_reason if (eval2_itm and not eval2_itm.is_valid) else ""
+
+        if is_artistic_pair:
+            is_eval_valid = is_eval1_valid and is_eval2_valid
+            reasons = []
+            if not is_eval1_valid:
+                reasons.append(f"P1 (Eval 1): {eval1_reason or 'Invalid'}")
+            if not is_eval2_valid:
+                reasons.append(f"P2 (Eval 2): {eval2_reason or 'Invalid'}")
+            eval_reason = "; ".join(reasons)
+        else:
+            is_eval_valid = eval_itm.is_valid if eval_itm else True
+            eval_reason = eval_itm.invalid_reason if (eval_itm and not eval_itm.is_valid) else ""
 
         all_d_at_seq = [d1_val, d2_val, d3_val, d4_val]
         if confirmed_d_count >= 5:
@@ -1109,18 +1126,33 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
             'd1': d1_val,
             'd1_raw': d1_raw,
             'd1_exec': d1_exec,
+            'd1_p1': d1_p1,
+            'd1_p2': d1_p2,
+            'd1_form': d1_form,
             'd2': d2_val,
             'd2_raw': d2_raw,
             'd2_exec': d2_exec,
+            'd2_p1': d2_p1,
+            'd2_p2': d2_p2,
+            'd2_form': d2_form,
             'd3': d3_val,
             'd3_raw': d3_raw,
             'd3_exec': d3_exec,
+            'd3_p1': d3_p1,
+            'd3_p2': d3_p2,
+            'd3_form': d3_form,
             'd4': d4_val,
             'd4_raw': d4_raw,
             'd4_exec': d4_exec,
+            'd4_p1': d4_p1,
+            'd4_p2': d4_p2,
+            'd4_form': d4_form,
             'd5': d5_val,
             'd5_raw': d5_raw,
             'd5_exec': d5_exec,
+            'd5_p1': d5_p1,
+            'd5_p2': d5_p2,
+            'd5_form': d5_form,
             'time_hold': time_hold,
             'time_hold_2': time_hold_2,
             'time_contrib': time_contrib,
@@ -1207,7 +1239,12 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
                     pass
 
         # Deduplicate shared incidents between E1 and E2 (Page 17: Shared incidents are not charged twice)
-        inc_key = (inc.incident_type, inc.affected_item_numbers, inc.declared_code)
+        inc_key = (
+            inc.incident_type,
+            inc.affected_item_numbers,
+            inc.declared_code,
+            inc.evidence_notes if inc.incident_type == 'OTHER_RULE' else '',
+        )
         # Evaluator penalties apply automatically without requiring Chief Judge confirmation unless rejected
         if inc_key not in seen_incidents and inc.chief_decision != 'REJECTED':
             seen_incidents.add(inc_key)
@@ -1253,12 +1290,29 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
     # Required fixture verification:
     # Retained D = 63.0, Artistry = 16.0, Timing = 8.5 -> Before penalties = 87.5
     # With penalty of 2.0 -> Final = 85.5.
-    is_timing_dq = bool(reconciled_timing_data and reconciled_timing_data.get('is_disqualified', False))
+    from scoring.models import DisqualificationRecord
+    from scoring.disqualification_service import serialize_dq_record
 
-    if is_traditional:
+    active_dq_obj = DisqualificationRecord.objects.filter(
+        performance=performance, is_active=True
+    ).order_by('-disqualified_at').first()
+    latest_dq_obj = active_dq_obj or DisqualificationRecord.objects.filter(
+        performance=performance
+    ).order_by('-disqualified_at').first()
+
+    is_perf_dq = (performance.status == PerformanceStatus.DISQUALIFIED) or bool(active_dq_obj)
+    is_timing_dq = bool(reconciled_timing_data and reconciled_timing_data.get('is_disqualified', False))
+    is_eval_dq = any(
+        (inc.get('status') != 'REJECTED') and (str(inc.get('reason', '')).strip().upper() == 'DQ' or str(inc.get('reason', '')).strip().upper().startswith('DQ:'))
+        for inc in evaluator_incidents
+    )
+
+    if is_perf_dq:
+        final_composite = Decimal('0.000')
+    elif is_traditional:
         final_composite = max(Decimal('0.000'), retained_d_avg - evaluator_penalties)
     else:
-        if is_timing_dq:
+        if is_timing_dq or is_eval_dq:
             final_composite = Decimal('0.000')
         else:
             before_penalties = retained_d_avg + artistry_avg + timing_score
@@ -1268,13 +1322,19 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
 
     # Check completion readiness
     block_reasons = []
+    if is_perf_dq:
+        dq_msg_reason = (active_dq_obj.reason if active_dq_obj else performance.disqualification_reason) or 'Official Disqualification'
+        block_reasons.append(f"Competitor is DISQUALIFIED ({dq_msg_reason}). Provisional release is blocked.")
     if missing_seats:
         block_reasons.append(f"Missing required judge submissions: {', '.join(missing_seats)}")
 
     if reconciled_timing_data and reconciled_timing_data.get('tw_review_required', False):
         block_reasons.append(reconciled_timing_data.get('tw_review_reason', 'Time Window discrepancy review required.'))
 
-    can_release = (len(block_reasons) == 0 and not panel_result.get('is_incomplete', False))
+    can_release = (not is_perf_dq and len(block_reasons) == 0 and not panel_result.get('is_incomplete', False))
+
+    existing_calc = performance.calculation_data if isinstance(performance.calculation_data, dict) else {}
+    dq_serialized = serialize_dq_record(latest_dq_obj)
 
     audit_payload = {
         'calculation_rule_version': 'Yogasana Bharat COP 2025-26 India Amendments v1.5',
@@ -1294,9 +1354,14 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         'evaluator_incidents': evaluator_incidents,
         'invalid_item_sequences': list(invalid_item_sequences),
         'final_composite_score': str(final_composite),
+        'is_disqualified': is_perf_dq,
+        'disqualification': dq_serialized,
         'can_release': can_release,
         'block_reasons': block_reasons,
     }
+    for preserved_key in ('disqualification_audit', 'disqualification_history', 'reinstatement_history', 'reinstated', 'latest_reinstatement'):
+        if preserved_key in existing_calc:
+            audit_payload[preserved_key] = existing_calc[preserved_key]
 
     # Store calculation payload on performance
     serializable_payload = make_json_serializable(audit_payload)
@@ -1313,6 +1378,11 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         'championship': championship,
         'event_type': event_type,
         'is_traditional': is_traditional,
+        'is_artistic_pair': is_artistic_pair,
+        'is_rhythmic_pair': is_rhythmic_pair,
+        'is_pair': is_artistic_pair or is_rhythmic_pair,
+        'is_disqualified': is_perf_dq,
+        'disqualification': dq_serialized,
         'confirmed_d_count': confirmed_d_count,
         'seat_status': seat_status,
         'missing_seats': missing_seats,
@@ -1434,17 +1504,25 @@ def calculate_event_division_standings(
     for item in sorted_performances:
         p = item['performance']
         if item['is_dq']:
+            active_dq = p.active_disqualification or p.latest_disqualification
             standings.append({
                 'performance': p,
                 'event_entry': p.event_entry,
                 'athlete': p.event_entry.registration.athlete,
                 'partner': p.event_entry.partner_athlete if p.event_entry.is_pair else None,
+                'event_name': p.event_entry.event_config.get_event_type_display() if p.event_entry.event_config else '',
+                'age_category_name': p.event_entry.age_category.name if p.event_entry.age_category else '',
+                'gender': p.event_entry.gender,
                 'score': Decimal('0.000'),
                 'rank': None,
                 'rank_label': "Disqualified (DQ)",
                 'medal': None,
                 'is_dq': True,
-                'dq_reason': p.disqualification_reason or "Technical Rule Disqualification",
+                'dq_reason': (active_dq.reason if active_dq else p.disqualification_reason) or "Technical Rule Disqualification",
+                'dq_source': active_dq.get_source_display() if active_dq else 'Official',
+                'dq_actor': active_dq.actor_name_snapshot if active_dq else '',
+                'dq_role': active_dq.actor_role_snapshot if active_dq else '',
+                'dq_at': active_dq.disqualified_at if active_dq else None,
                 'is_pair': p.event_entry.is_pair,
                 'district': p.event_entry.district
             })
@@ -1474,6 +1552,9 @@ def calculate_event_division_standings(
             'event_entry': p.event_entry,
             'athlete': p.event_entry.registration.athlete,
             'partner': p.event_entry.partner_athlete if p.event_entry.is_pair else None,
+            'event_name': p.event_entry.event_config.get_event_type_display() if p.event_entry.event_config else '',
+            'age_category_name': p.event_entry.age_category.name if p.event_entry.age_category else '',
+            'gender': p.event_entry.gender,
             'score': item['final_score'],
             'tie_break_score': item['tie_break_score'],
             'rank': current_rank,
@@ -1653,10 +1734,242 @@ def recalculate_performance_after_correction(performance) -> Dict[str, Any]:
     5. Updates division standings and rankings.
     6. Returns updated calculation audit payload.
     """
+    performance.refresh_from_db()
     res = calculate_performance_score(performance)
-    performance.provisional_score = res['provisional_total']
-    if performance.final_score is not None:
-        performance.final_score = res['final_total']
+    if performance.status == 'DISQUALIFIED' or res.get('is_disqualified'):
+        performance.status = 'DISQUALIFIED'
+        performance.final_score = Decimal('0.000')
+        performance.rank = None
+    else:
+        performance.provisional_score = res['provisional_total']
+        if performance.final_score is not None:
+            performance.final_score = res['final_total']
     performance.save()
 
     return res
+
+
+def build_time_judge_review(performance, score_calc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Builds a read-only, transparent Time Judge Review summary for Chief Judge & Judge Panel Review screens.
+    Reuses existing JudgeSubmission records and calculate_performance_score() without duplicating timing logic.
+    """
+    from .models import JudgeSubmission
+
+    if score_calc is None:
+        score_calc = calculate_performance_score(performance, persist=False)
+
+    is_trad = score_calc.get('is_traditional', True)
+    t1_sub = JudgeSubmission.objects.filter(performance=performance, judge_role='TIME_JUDGE').first()
+    t2_sub = JudgeSubmission.objects.filter(performance=performance, judge_role='TIME_JUDGE_2').first()
+
+    t1_submitted = bool(t1_sub and t1_sub.is_submitted)
+    t2_submitted = bool(t2_sub and t2_sub.is_submitted)
+    has_any_submitted = t1_submitted or t2_submitted
+
+    if not has_any_submitted:
+        return {
+            'status': 'PENDING',
+            't1_status': 'Submitted' if t1_submitted else 'Pending',
+            't2_status': 'Submitted' if t2_submitted else 'Pending',
+            'recorded_time': '—',
+            'min_allowed': '5.0s / asana' if is_trad else '150s',
+            'max_allowed': '15.0s / asana' if is_trad else '180s',
+            'time_violation': False,
+            'violation_type': 'None',
+            'time_judge_marks': None,
+            'deduction': Decimal('0.000'),
+            'final_decision': 'Pending',
+            'reason': 'Time Judge submission is pending. Missing timing records are not treated as zero.',
+        }
+
+    if is_trad:
+        d_matrix = score_calc.get('d_matrix', [])
+        below_5 = [row['seq'] for row in d_matrix if (row.get('time_hold') or Decimal('0.00')) < Decimal('5.00')]
+        total_time_contrib = sum((row.get('time_contrib') or Decimal('0.00')) for row in d_matrix)
+        holds_str = ', '.join(f"#{r['seq']}:{r.get('time_hold', 0)}s" for r in d_matrix)
+
+        if below_5:
+            reason = f"Hold duration was below the 5.00s minimum on Asana(s) {', '.join('#' + str(s) for s in below_5)}, resulting in 0.00 timing contribution for those items."
+            decision = 'Zero' if total_time_contrib == Decimal('0.00') else 'Partial / Invalid'
+            v_type = 'Hold Below 5s'
+            has_violation = True
+        else:
+            reason = 'All asana hold durations met the minimum 5.00s requirement.'
+            decision = 'Valid'
+            v_type = 'None'
+            has_violation = False
+
+        return {
+            'status': 'SUBMITTED',
+            't1_status': 'Submitted' if t1_submitted else 'Pending',
+            't2_status': 'Submitted' if t2_submitted else 'Pending',
+            'recorded_time': holds_str or 'Recorded',
+            'min_allowed': '5.0s / asana',
+            'max_allowed': '15.0s / asana',
+            'time_violation': has_violation,
+            'violation_type': v_type,
+            'time_judge_marks': total_time_contrib,
+            'deduction': Decimal('0.000'),
+            'final_decision': decision,
+            'reason': reason,
+        }
+
+    # Non-traditional (Artistic Single, Artistic Pair, Rhythmic Pair)
+    rt = score_calc.get('reconciled_timing') or {}
+    rec_secs = rt.get('reconciled_tw_seconds', 0)
+    overtime_secs = rt.get('overtime_seconds', 0)
+    overtime_ded = rt.get('overtime_deduction', Decimal('0.000'))
+    is_dq = rt.get('is_disqualified', False)
+    dq_reason = rt.get('disqualification_reason', '')
+    inv_holds = rt.get('invalid_hold_indices', [])
+    timing_score = score_calc.get('timing_score', Decimal('0.000'))
+
+    reasons = []
+    v_types = []
+    if is_dq and dq_reason:
+        reasons.append(dq_reason)
+        v_types.append('Disqualified / Under-Over Time')
+    if rec_secs and rec_secs < 150:
+        reasons.append(f"Recorded performance time ({rec_secs}s) was below the minimum allowed duration (150s).")
+        v_types.append('Under Time')
+    if overtime_secs and overtime_secs > 0:
+        reasons.append(f"Recorded performance time ({rec_secs}s) exceeded the maximum allowed duration (180s) by {overtime_secs}s (-{overtime_ded}m deduction).")
+        v_types.append('Over Time')
+    if inv_holds:
+        reasons.append(f"Asana hold duration below 5.00s or discrepancy on item(s): {', '.join('#' + str(i) for i in inv_holds)}.")
+        v_types.append('Hold Violation')
+
+    if not reasons:
+        reasons.append(f"Performance time ({rec_secs}s) was within the allowed 150s–180s window.")
+        decision = 'Valid'
+    elif is_dq or timing_score == Decimal('0.000'):
+        decision = 'Zero'
+    else:
+        decision = 'Invalid / Deducted'
+
+    return {
+        'status': 'SUBMITTED',
+        't1_status': 'Submitted' if t1_submitted else 'Pending',
+        't2_status': 'Submitted' if t2_submitted else 'Pending',
+        'recorded_time': f"{rec_secs}s",
+        'min_allowed': '150s',
+        'max_allowed': '180s',
+        'time_violation': bool(v_types),
+        'violation_type': ', '.join(v_types) if v_types else 'None',
+        'time_judge_marks': timing_score,
+        'deduction': overtime_ded,
+        'final_decision': decision,
+        'reason': ' '.join(reasons),
+    }
+
+
+def get_time_violation_map(performance) -> Dict[int, Dict[str, Any]]:
+    """
+    Returns {seq: {'seconds': hold_sec, 'label': '⚠️ Zero – Time violation (Xs)'}}
+    only for asanas that actually received zero marks due to a Time Judge timing violation.
+    """
+    if not performance:
+        return {}
+    score_calc = calculate_performance_score(performance, persist=False)
+    violations = {}
+    for row in score_calc.get('d_matrix', []):
+        seq = row.get('seq')
+        if not seq:
+            continue
+        is_inv = row.get('is_invalid', False)
+        reason = (row.get('invalid_reason') or '').lower()
+        hold = row.get('time_hold')
+        if is_inv and ('hold' in reason or 'time' in reason or '5 second' in reason or 'discrepancy' in reason):
+            sec_str = f"{hold:g}" if hold is not None else "0"
+            violations[seq] = {
+                'seconds': hold,
+                'label': f"⚠️ Zero – Time violation ({sec_str}s)",
+            }
+    return violations
+
+
+def calculate_cop_evaluator_penalty(
+    event_type: str,
+    incident_type: str,
+    occurrence_index: int = 1,
+    category_count: int = 1,
+) -> Dict[str, Any]:
+    """
+    Authoritative Yogasana Bharat Code of Points (2025-26) Evaluator Penalty Calculator.
+    Only supports: TRADITIONAL, ARTISTIC_SINGLE, ARTISTIC_PAIR, RHYTHMIC_PAIR.
+    Artistic Group and 50% support-in-final-position deductions are explicitly excluded.
+    """
+    et = (event_type or '').upper()
+    it = (incident_type or '').upper()
+
+    # Traditional: keep evaluator penalty configuration empty (no unverified penalties)
+    if et == 'TRADITIONAL':
+        if it == 'INVALID_ASANA':
+            return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    if et not in ('ARTISTIC_SINGLE', 'ARTISTIC_PAIR', 'RHYTHMIC_PAIR'):
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    # Sequence Change (shared across Artistic Single, Artistic Pair, Rhythmic Pair)
+    if it == 'SEQUENCE_CHANGE':
+        if occurrence_index == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('2.00'), 'zeroes_item': False, 'is_dq': False}
+        elif occurrence_index == 2:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('4.00'), 'zeroes_item': False, 'is_dq': False}
+        elif occurrence_index == 3:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('6.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Extra Asana (shared across Artistic Single, Artistic Pair, Rhythmic Pair)
+    if it == 'EXTRA_ASANA':
+        if occurrence_index == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Missing Subcategory (Artistic Single & Rhythmic Pair)
+    if it == 'MISSING_SUBCATEGORY' and et in ('ARTISTIC_SINGLE', 'RHYTHMIC_PAIR'):
+        if category_count <= 0:
+            return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 2:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('10.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 3:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('15.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Major Category Deficit (Artistic Pair)
+    if it == 'MAJOR_CATEGORY_DEFICIT' and et == 'ARTISTIC_PAIR':
+        if category_count > 3:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+        elif category_count > 0:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00') * Decimal(category_count), 'zeroes_item': False, 'is_dq': False}
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    # Formation Infraction
+    if it == 'FORMATION_INFRACTION':
+        if et == 'ARTISTIC_PAIR':
+            # Irrelevant support in pyramid = 3 marks (50% support in final position explicitly excluded)
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('3.00'), 'zeroes_item': False, 'is_dq': False}
+        elif et == 'RHYTHMIC_PAIR':
+            # Different sides/legs/hands/direction in required synchronized formation = 0 for that formation
+            return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+
+    # Invalid Asana (different from submitted order, same asana in Artistic Pair, 2 from same subcategory, etc.)
+    if it == 'INVALID_ASANA':
+        return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+
+    return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+
+from .disqualification_service import (  # noqa: E402,F401
+    apply_disqualification,
+    reinstate_disqualification,
+    evaluate_automatic_time_disqualification,
+    serialize_dq_record,
+)

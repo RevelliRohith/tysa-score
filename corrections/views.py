@@ -156,6 +156,26 @@ def cd_corrections(request):
                 messages.error(request, err_msg)
                 return redirect(f"/cd/corrections/?chest={chest_query}")
 
+        elif action == 'reinstate_performance':
+            perf_id = request.POST.get('performance_id')
+            rem_reason = (request.POST.get('reason') or '').strip()
+            target_perf = get_object_or_404(Performance, id=perf_id, event_entry__registration__championship=championship)
+            from scoring.disqualification_service import reinstate_disqualification
+            try:
+                res = reinstate_disqualification(
+                    target_perf,
+                    reason=rem_reason,
+                    acting_user=request.user,
+                    ip_address=request.META.get('REMOTE_ADDR'),
+                )
+                if res.get('status') == 'success':
+                    messages.success(request, res['message'])
+                else:
+                    messages.error(request, res.get('message', 'Unable to reinstate competitor.'))
+            except PermissionDenied as pd_err:
+                messages.error(request, str(pd_err))
+            return redirect(f"/cd/corrections/?perf_id={target_perf.id}&chest={target_perf.chest_number}")
+
         elif action == 'resubmit_correction':
             grant_id = request.POST.get('grant_id')
             try:
@@ -174,6 +194,26 @@ def cd_corrections(request):
                 err_msg = e.message if hasattr(e, 'message') else str(e)
                 messages.error(request, err_msg)
                 return redirect(f"/cd/corrections/?chest={chest_query}")
+
+        elif action == 'reinstate_performance':
+            perf_id = request.POST.get('performance_id')
+            rem_reason = (request.POST.get('reason') or '').strip()
+            target_perf = get_object_or_404(Performance, id=perf_id, event_entry__registration__championship=championship)
+            from scoring.disqualification_service import reinstate_disqualification
+            try:
+                res = reinstate_disqualification(
+                    target_perf,
+                    reason=rem_reason,
+                    acting_user=request.user,
+                    ip_address=request.META.get('REMOTE_ADDR'),
+                )
+                if res.get('status') == 'success':
+                    messages.success(request, res['message'])
+                else:
+                    messages.error(request, res.get('message', 'Unable to reinstate competitor.'))
+            except PermissionDenied as pd_err:
+                messages.error(request, str(pd_err))
+            return redirect(f"/cd/corrections/?perf_id={target_perf.id}&chest={target_perf.chest_number}")
 
         elif action == 'revoke_grant':
             grant_id = request.POST.get('grant_id')
@@ -209,6 +249,26 @@ def cd_corrections(request):
                 messages.error(request, err_msg)
                 return redirect(f"/cd/corrections/?chest={chest_query}")
 
+        elif action == 'reinstate_performance':
+            perf_id = request.POST.get('performance_id')
+            rem_reason = (request.POST.get('reason') or '').strip()
+            target_perf = get_object_or_404(Performance, id=perf_id, event_entry__registration__championship=championship)
+            from scoring.disqualification_service import reinstate_disqualification
+            try:
+                res = reinstate_disqualification(
+                    target_perf,
+                    reason=rem_reason,
+                    acting_user=request.user,
+                    ip_address=request.META.get('REMOTE_ADDR'),
+                )
+                if res.get('status') == 'success':
+                    messages.success(request, res['message'])
+                else:
+                    messages.error(request, res.get('message', 'Unable to reinstate competitor.'))
+            except PermissionDenied as pd_err:
+                messages.error(request, str(pd_err))
+            return redirect(f"/cd/corrections/?perf_id={target_perf.id}&chest={target_perf.chest_number}")
+
     # Load submissions and item breakdowns if performance selected
     submissions = []
     sequence_items = []
@@ -216,8 +276,17 @@ def cd_corrections(request):
     score_calc = None
     assigned_panel = None
     correction_history = []
-    
+    dq_records = []
+    active_dq = None
+    latest_dq = None
+    can_reinstate = False
+
     if selected_perf:
+        from accounts.permissions import user_can_reinstate_performance
+        can_reinstate = user_can_reinstate_performance(request.user, selected_perf)[0]
+        dq_records = list(selected_perf.disqualification_records.all().order_by('-disqualified_at'))
+        active_dq = selected_perf.active_disqualification
+        latest_dq = selected_perf.latest_disqualification
         athlete = selected_perf.event_entry.registration.athlete
         score_calc = calculate_performance_score(selected_perf)
         submissions = JudgeSubmission.objects.filter(
@@ -277,6 +346,10 @@ def cd_corrections(request):
         'score_calc': score_calc,
         'assigned_panel': assigned_panel,
         'correction_history': correction_history,
+        'dq_records': dq_records,
+        'active_dq': active_dq,
+        'latest_dq': latest_dq,
+        'can_reinstate': can_reinstate,
         'active_grants': grants,
         'can_unlock': can_unlock,
         # Filter options
@@ -332,6 +405,17 @@ def jury_view(request):
 
     submissions = selected_perf.submissions.prefetch_related('items').all() if selected_perf else []
     score_calc = calculate_performance_score(selected_perf) if selected_perf else None
+    dq_records = list(selected_perf.disqualification_records.all().order_by('-disqualified_at')) if selected_perf else []
+    active_dq = selected_perf.active_disqualification if selected_perf else None
+    latest_dq = selected_perf.latest_disqualification if selected_perf else None
+    championship_dq_records = []
+    if championship:
+        from scoring.models import DisqualificationRecord
+        championship_dq_records = list(
+            DisqualificationRecord.objects.filter(championship=championship)
+            .select_related('event_entry__registration__athlete', 'event_entry__partner_athlete', 'event_config', 'age_category')
+            .order_by('-disqualified_at')[:30]
+        )
 
     event_configs = championship.event_configurations.filter(is_enabled=True) if championship else []
 
@@ -346,6 +430,10 @@ def jury_view(request):
         'selected_perf': selected_perf,
         'submissions': submissions,
         'score_calc': score_calc,
+        'dq_records': dq_records,
+        'active_dq': active_dq,
+        'latest_dq': latest_dq,
+        'championship_dq_records': championship_dq_records,
     })
 
 @role_required(RoleChoices.ADMIN, RoleChoices.JURY, RoleChoices.CD)

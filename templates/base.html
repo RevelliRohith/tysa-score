@@ -89,6 +89,21 @@
                 margin-left: -280px;
             }
         }
+
+        /* Viewport optimization for Scoring Desks at 100% Zoom */
+        body.scoring-desk-body {
+            overflow-x: hidden;
+        }
+        @media (min-width: 1024px) {
+            body.scoring-desk-body #mainContentWrapper {
+                max-height: 100vh;
+                overflow: hidden;
+            }
+            body.scoring-desk-body main {
+                max-height: calc(100vh - 4rem);
+                overflow-y: auto;
+            }
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -138,6 +153,7 @@
     {% endif %}
 </div>
 
+    <script src="{% static 'js/quarter_input.js' %}"></script>
     <script>
         lucide.createIcons();
     </script>

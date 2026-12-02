@@ -278,6 +278,75 @@
         {% endif %}
     </div>
 
+    <!-- Disqualification & Reinstatement Oversight Register -->
+    <div class="bg-white rounded-xl border border-rose-200 p-6 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+                <h2 class="text-sm font-black text-rose-900 uppercase tracking-wider flex items-center gap-2">
+                    <i data-lucide="ban" class="w-4 h-4 text-rose-700"></i>
+                    <span>Disqualification &amp; Reinstatement Register</span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">Live championship disqualifications (Evaluator, Chief Judge, Automatic Time Judge) and authorized reinstatements.</p>
+            </div>
+            <span class="px-3 py-1 rounded-full text-xs font-black {% if active_dq_count %}bg-rose-700 text-white{% else %}bg-slate-100 text-slate-600{% endif %}">
+                {{ active_dq_count|default:0 }} Active DQ
+            </span>
+        </div>
+
+        {% if dq_records %}
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 uppercase text-[10px] font-bold">
+                    <tr>
+                        <th class="py-2.5 px-3">Chest #</th>
+                        <th class="py-2.5 px-3">Athlete / Pair</th>
+                        <th class="py-2.5 px-3">Event / Category / Round</th>
+                        <th class="py-2.5 px-3">Status</th>
+                        <th class="py-2.5 px-3">Source &amp; Reason</th>
+                        <th class="py-2.5 px-3">Official</th>
+                        <th class="py-2.5 px-3 text-right">Dossier / Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for dq in dq_records %}
+                    <tr class="{% if dq.is_active %}bg-rose-50/40{% else %}bg-indigo-50/30{% endif %}">
+                        <td class="py-2.5 px-3 font-mono font-black text-slate-900">#{{ dq.chest_number|default:"--" }}</td>
+                        <td class="py-2.5 px-3 font-bold text-slate-900">{{ dq.event_entry.display_names }}</td>
+                        <td class="py-2.5 px-3 text-slate-600">{{ dq.event_config.get_event_type_display|default:"" }} • {{ dq.age_category.name|default:"" }} • {{ dq.round_type }}</td>
+                        <td class="py-2.5 px-3">
+                            {% if dq.is_active %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-rose-700 text-white uppercase">DISQUALIFIED</span>
+                            {% else %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-700 text-white uppercase">REINSTATED</span>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3">
+                            <span class="font-bold text-slate-800 block">{{ dq.get_source_display }}</span>
+                            <span class="text-slate-600">{{ dq.reason }}</span>
+                            {% if dq.status == 'REINSTATED' %}
+                            <div class="text-[11px] text-indigo-800 mt-0.5"><strong>Reinstated:</strong> {{ dq.reinstatement_reason }} ({{ dq.reinstated_by_name_snapshot }})</div>
+                            {% endif %}
+                        </td>
+                        <td class="py-2.5 px-3 text-[11px] text-slate-600 font-mono">
+                            {{ dq.actor_name_snapshot }} ({{ dq.actor_role_snapshot }})<br>{{ dq.disqualified_at|date:"d M Y H:i" }}
+                        </td>
+                        <td class="py-2.5 px-3 text-right">
+                            <a href="{% url 'cd_corrections' %}?perf_id={{ dq.performance_id }}" class="inline-flex items-center px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">
+                                Review Dossier
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="py-6 text-center text-xs text-slate-400 font-medium bg-slate-50 rounded-xl border border-dashed border-slate-200">
+            No disqualifications recorded for this championship.
+        </div>
+        {% endif %}
+    </div>
+
     <!-- Operational Shortcuts & Audited Governance Card -->
     <div class="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
         <h2 class="text-sm font-black text-slate-900 uppercase tracking-wider">
@@ -316,4 +385,24 @@
         </div>
     </div>
 </div>
+
+<script>
+function copyPublicRegistrationLink(btn) {
+    const regUrl = window.location.origin + "{% url 'athlete_register_step1' %}";
+    navigator.clipboard.writeText(regUrl).then(function() {
+        const textSpan = document.getElementById('regCopyText');
+        if (textSpan) {
+            const originalText = textSpan.innerText;
+            textSpan.innerText = 'Copied!';
+            btn.classList.add('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+            setTimeout(function() {
+                textSpan.innerText = originalText;
+                btn.classList.remove('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+            }, 2500);
+        }
+    }).catch(function(err) {
+        prompt('Copy athlete registration link:', regUrl);
+    });
+}
+</script>
 {% endblock %}

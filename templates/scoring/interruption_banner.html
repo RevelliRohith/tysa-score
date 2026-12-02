@@ -1,31 +1,36 @@
 {% if perf.status == 'HELD' %}
 <div class="mb-4 bg-amber-500 text-white p-3.5 rounded-xl border border-amber-600 shadow-sm flex items-center justify-between animate-pulse">
     <div class="flex items-center space-x-3">
-        <span class="w-8 h-8 rounded-lg bg-amber-600 flex items-center justify-center font-black text-lg">⏸</span>
+        <span class="p-1.5 bg-amber-600 rounded-lg">
+            <i data-lucide="pause-circle" class="w-5 h-5 text-white"></i>
+        </span>
         <div>
-            <h3 class="font-black text-sm uppercase tracking-wider">Performance On Hold by Stage Manager</h3>
-            <p class="text-xs text-amber-100">
-                Reason: <strong>{{ perf.interruption_reason|default:"Competition pause" }}</strong>
-                {% if perf.interruption_remarks %} &mdash; {{ perf.interruption_remarks }}{% endif %}
-            </p>
-            <p class="text-[11px] text-amber-200 mt-0.5">Scoring actions are temporarily suspended. All your saved draft marks are securely preserved.</p>
+            <h3 class="font-black text-sm tracking-tight">PERFORMANCE PAUSED / ON HOLD BY STAGE MANAGER</h3>
+            <p class="text-xs text-amber-50 font-medium">Reason: {{ perf.hold_reason|default:"Stage hold in effect. Scoring inputs are suspended pending resume signal." }}</p>
         </div>
     </div>
-    <span class="px-2.5 py-1 bg-amber-700 text-amber-100 text-xs font-mono font-bold rounded-lg uppercase">Paused</span>
+    <span class="px-2.5 py-1 bg-white text-amber-800 rounded-lg text-[10px] font-black uppercase tracking-wider shrink-0">
+        On Hold
+    </span>
 </div>
 {% elif perf.status == 'STOPPED_PENDING_DECISION' %}
 <div class="mb-4 bg-rose-600 text-white p-3.5 rounded-xl border border-rose-700 shadow-sm flex items-center justify-between">
     <div class="flex items-center space-x-3">
-        <span class="w-8 h-8 rounded-lg bg-rose-700 flex items-center justify-center font-black text-lg">🛑</span>
+        <span class="p-1.5 bg-rose-700 rounded-lg">
+            <i data-lucide="alert-octagon" class="w-5 h-5 text-white"></i>
+        </span>
         <div>
-            <h3 class="font-black text-sm uppercase tracking-wider">Performance Stopped by Stage Manager</h3>
-            <p class="text-xs text-rose-100">
-                Reason: <strong>{{ perf.interruption_reason|default:"Interruption recorded" }}</strong>
-                {% if perf.interruption_remarks %} &mdash; {{ perf.interruption_remarks }}{% endif %}
-            </p>
-            <p class="text-[11px] text-rose-200 mt-0.5">Performance halted. Awaiting technical decision / re-attempt authorization. Scoring desks are currently locked.</p>
+            <h3 class="font-black text-sm tracking-tight">PERFORMANCE STOPPED BY STAGE MANAGER</h3>
+            <p class="text-xs text-rose-50 font-medium">Reason: {{ perf.hold_reason|default:"Routine stopped pending Chief Judge / Jury formal decision. Scoring locked." }}</p>
         </div>
     </div>
-    <span class="px-2.5 py-1 bg-rose-800 text-rose-100 text-xs font-mono font-bold rounded-lg uppercase">Stopped</span>
+    <span class="px-2.5 py-1 bg-white text-rose-800 rounded-lg text-[10px] font-black uppercase tracking-wider shrink-0">
+        Stopped — Decision Pending
+    </span>
 </div>
+{% endif %}
+{% if perf %}
+    {% include 'scoring/disqualification_banner.html' with banner_perf=perf %}
+{% elif selected_perf %}
+    {% include 'scoring/disqualification_banner.html' with banner_perf=selected_perf %}
 {% endif %}

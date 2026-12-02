@@ -79,26 +79,31 @@
                             <span class="{% if row.d1_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
                                 {{ row.d1|stringformat:".2f" }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right">
                             <span class="{% if row.d2_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
                                 {{ row.d2|stringformat:".2f" }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right">
                             <span class="{% if row.d3_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
                                 {{ row.d3|stringformat:".2f" }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right">
                             <span class="{% if row.d4_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
                                 {{ row.d4|stringformat:".2f" }}
                             </span>
+                            {% endif %}
                         </td>
                         <td class="py-2.5 px-3 text-right">
                             <span class="{% if row.d5_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
                                 {{ row.d5|default:"0.00"|stringformat:".2f" }}
                             </span>
+                            {% endif %}
                         </td>
                         <!-- Time Judge column -->
                         <td class="py-2.5 px-3 text-center bg-sky-50/40 border-l border-r border-sky-100 font-sans">

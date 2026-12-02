@@ -4,184 +4,552 @@
 {% block title %}Rhythmic Pair — D Judge Scoring — TYSA Score{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl mx-auto space-y-6 py-2">
+{% include 'scoring/interruption_banner.html' %}
+<div class="w-full space-y-2 py-0.5">
     <!-- Top Metadata Card matching 20_Rhythmic_Pair_D_Judge.png -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 flex-1 text-xs">
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-2.5 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 flex-1 text-xs">
             <div>
-                <span class="text-slate-400 block font-medium">Event</span>
-                <span class="text-base font-bold text-slate-900 block">Rhythmic Pair</span>
-                <span class="text-slate-500 text-[11px]">D1 – Execution</span>
+                <span class="text-slate-400 block font-medium text-[10px]">Event & Pair</span>
+                <span class="text-sm font-bold text-slate-900 block leading-tight">Rhythmic Pair</span>
+                <span class="text-slate-500 text-[11px] font-semibold truncate block">
+                    {% if entry.athlete %}#{{ entry.athlete.chest_number }}{% endif %}
+                    {% if entry.partner_athlete %} &amp; #{{ entry.partner_athlete.chest_number }}{% endif %}
+                </span>
             </div>
             <div>
-                <span class="text-slate-400 block font-medium">Round</span>
-                <span class="text-base font-bold text-slate-900 block">Final</span>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 mt-1">In Progress</span>
+                <span class="text-slate-400 block font-medium text-[10px]">Round & Panel</span>
+                <span class="text-sm font-bold text-slate-900 block leading-tight">{{ perf.round_type|default:"Final" }}</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 mt-0.5">
+                    {{ sub.judge_role|default:"D1_JUDGE" }} • Active
+                </span>
             </div>
             <div>
-                <span class="text-slate-400 block font-medium">Stage</span>
-                <span class="text-base font-bold text-slate-900 block">D Judge Scoring</span>
-                <span class="text-slate-500 text-[11px] line-clamp-2">Average execution will be calculated and multiplied with the shared Base Value (BV).</span>
+                <span class="text-slate-400 block font-medium text-[10px]">Rule & Formula</span>
+                <span class="text-xs font-semibold text-slate-800 block">Shared BV Formula</span>
+                <span class="text-slate-500 text-[10px] leading-tight block">Score = [ (P1 + P2) / 2 ] × BV</span>
             </div>
+            <div>
+                <span class="text-slate-400 block font-medium text-[10px]">Total Sheet Score</span>
+                <div class="flex items-baseline space-x-1.5">
+                    <span id="headerTotalEffective" class="text-xl font-black text-teal-800">{{ total_effective|floatformat:3 }}</span>
+                    <span class="text-[10px] text-slate-500 font-medium">/ 10 Asanas</span>
+                </div>
+                <div class="flex items-center space-x-1.5 mt-0.5">
+                    <span id="headerProgressBadge" class="text-[9px] font-bold px-2 py-0.2 rounded-full {% if completed_count == 10 %}bg-emerald-100 text-emerald-800{% else %}bg-amber-100 text-amber-800{% endif %}">
+                        {{ completed_count }}/10 Scored
+                    </span>
+                    <span id="saveStatusIndicator" class="text-[9px] text-slate-400 italic">Saved</span>
+                </div>
+            </div>
+        </div>
+
+        {% if is_locked %}
+        <div class="px-3 py-1 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs font-bold flex items-center space-x-1.5">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            <span>Sheet Locked</span>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 10-Asana Interactive Navigation Pill Bar -->
+    <div class="bg-white rounded-xl border border-slate-200/90 px-4 py-1.5 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div class="flex items-center space-x-2">
+            <span class="text-[11px] text-slate-400 block uppercase font-bold tracking-wider">Asana</span>
+            <span id="currentSeqDisplay" class="text-base font-black text-slate-900">{{ current_seq }} of 10</span>
+        </div>
+        <div class="flex items-center flex-wrap gap-1.5 sm:gap-2" id="asanaPillsContainer">
+            {% for itm in items_data %}
+            <button type="button"
+                    onclick="selectAsana({{ itm.seq }})"
+                    id="pill-btn-{{ itm.seq }}"
+                    class="w-9 h-8 rounded-lg font-bold flex flex-col items-center justify-center text-xs transition relative border {% if itm.seq == current_seq %}bg-teal-800 text-white border-teal-800 shadow-2xs ring-2 ring-teal-600/30{% elif itm.is_completed %}bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100{% else %}bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100{% endif %}">
+                <span>{{ itm.seq }}</span>
+                <span id="pill-dot-{{ itm.seq }}" class="w-1 h-1 rounded-full mt-0.5 {% if itm.is_completed %}bg-emerald-500{% else %}bg-transparent{% endif %}"></span>
+            </button>
+            {% endfor %}
         </div>
     </div>
 
-    <!-- Sequence Pill Bar -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs flex items-center justify-between">
-        <div class="flex items-center space-x-3">
-            <span class="text-xs text-slate-400 block">Asana</span>
-            <span class="text-xl font-black text-slate-900">3 of 10</span>
-        </div>
-        <div class="flex items-center space-x-2 sm:space-x-4">
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">1</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">2</span>
-            <span class="w-8 h-8 rounded-full bg-teal-800 text-white font-bold flex items-center justify-center text-xs shadow-xs">3</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">4</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">5</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">6</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">7</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">8</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">9</span>
-            <span class="w-8 h-8 rounded-full border border-slate-300 text-slate-700 font-bold flex items-center justify-center text-xs">10</span>
-        </div>
-    </div>
-
-    <!-- Main Card matching 20_Rhythmic_Pair_D_Judge.png -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6">
-        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <h2 class="text-xl font-bold text-slate-900">Asana 3 – Performed Asana Details</h2>
-            <div class="text-right">
-                <span class="text-xs text-slate-400 block font-medium">Base Value (BV)</span>
-                <span class="text-xl font-black text-slate-900">0.90 <span class="text-xs text-slate-500 font-normal">(shared)</span></span>
-            </div>
-        </div>
-
-        <!-- 3 Pose Reference Cards -->
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- Declared -->
-            <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
-                <span class="text-xs font-bold text-slate-700">Declared asana</span>
-                <div class="flex items-center space-x-3 bg-white p-3 rounded-xl border border-slate-100">
-                    <div class="text-4xl">🧘</div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 font-mono">SAMPLE-003</div>
-                        <div class="font-bold text-sm text-slate-900">Vrikshasana</div>
-                        <div class="text-xs text-slate-500">(Tree Pose)</div>
-                    </div>
+    <!-- Main Workspace: Asana Display on Left + Execution Scores & Calculation on Right -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+        <!-- LEFT COLUMN: Large Asana Display (Image + Code + BV) -->
+        <div class="lg:col-span-5 bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-xs flex flex-col justify-between">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div>
+                    <h2 id="asanaHeading" class="text-sm font-bold text-slate-900 leading-tight">Asana {{ current_seq }} of 10</h2>
+                    <p id="asanaSubheading" class="text-xs text-slate-500">Code: <span class="font-mono font-bold text-slate-700" id="declaredCodeText">{{ current_item.code }}</span></p>
+                </div>
+                <div class="text-right">
+                    <span class="text-[10px] text-slate-400 block font-medium">Shared Base Value</span>
+                    <span class="text-base font-black text-slate-900"><span id="sharedBvText">{{ score_item.base_value|floatformat:2 }}</span></span>
                 </div>
             </div>
 
-            <!-- Performed -->
-            <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
-                <span class="text-xs font-bold text-slate-700">Performed asana <span class="text-slate-400 font-normal">(Observed / confirmed)</span></span>
-                <div class="flex items-center justify-between bg-white p-3 rounded-xl border border-slate-100">
-                    <div class="flex items-center space-x-3">
-                        <div class="text-4xl">🧘</div>
+            <!-- Prominent Large Asana Image -->
+            <div class="my-2 flex-1 min-h-[220px] max-h-[300px] rounded-xl bg-slate-50 border border-slate-200 p-2 flex items-center justify-center overflow-hidden">
+                <div id="poseImgContainer" class="w-full h-full flex items-center justify-center">
+                    {% if current_item.image_url %}
+                    <img id="poseMainImage" src="{{ current_item.image_url }}" alt="{{ current_item.code }}" class="max-h-full max-w-full object-contain rounded-lg">
+                    {% else %}
+                    <span id="poseEmoji" class="text-6xl">🧘</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Large Asana Code & BV Badge -->
+            <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200 flex items-center justify-between">
+                <div>
+                    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Asana Code</span>
+                    <div class="text-2xl font-black text-slate-900 font-mono tracking-tight" id="cardDeclaredCode">{{ current_item.code }}</div>
+                </div>
+                <div class="bg-white px-3.5 py-1.5 rounded-lg border border-slate-200 shadow-2xs text-right">
+                    <span class="text-slate-400 block font-medium text-[10px]">Shared BV</span>
+                    <span class="text-xl font-black text-teal-800"><span id="cardSharedBv">{{ score_item.base_value|floatformat:2 }}</span></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Player 1 & Player 2 Scoring Inputs + Live Calculation -->
+        <div class="lg:col-span-7 bg-white rounded-xl border border-slate-200/90 p-3.5 shadow-xs flex flex-col justify-between space-y-3">
+            <div>
+                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wide">Player Execution Scores</h3>
+                    <span class="text-[11px] text-slate-500">Step: 0.25 | Range: 0.00 – 10.00</span>
+                </div>
+
+                <!-- 2 Side-by-Side Scoring Panels -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                    <!-- Player 1 -->
+                    <div class="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50/40">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-xs text-slate-900">
+                                Player 1 {% if entry.athlete %}– Chest #{{ entry.athlete.chest_number }}{% endif %}
+                            </span>
+                            <span class="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200">Athlete 1</span>
+                        </div>
                         <div>
-                            <div class="text-[10px] text-slate-400 font-mono">SAMPLE-003</div>
-                            <div class="font-bold text-sm text-slate-900">Vrikshasana</div>
-                            <div class="text-xs text-slate-500">(Tree Pose)</div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" 
+                                        onclick="TYSAQuarterInput.step(document.getElementById('inputP1Exec'), -0.25, 0, 10, handleScoreChange)"
+                                        class="w-10 h-10 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded-lg font-black text-xl text-slate-700 shadow-2xs select-none disabled:opacity-40"
+                                        {% if is_locked %}disabled{% endif %}
+                                        title="Decrease Player 1 score by 0.25">
+                                    −
+                                </button>
+                                <input type="text"
+                                       inputmode="decimal"
+                                       id="inputP1Exec"
+                                       value="{% if score_item.chest_a_execution is not None %}{{ score_item.chest_a_execution }}{% endif %}"
+                                       placeholder="Enter score"
+                                       oninput="handleScoreChange()"
+                                       {% if is_locked %}disabled{% endif %}
+                                       class="w-full text-2xl font-black px-2 py-1.5 bg-white border border-slate-300 rounded-lg outline-none focus:border-teal-700 text-slate-900 text-center font-mono placeholder:text-slate-400 placeholder:text-base placeholder:font-normal">
+                                <button type="button" 
+                                        onclick="TYSAQuarterInput.step(document.getElementById('inputP1Exec'), 0.25, 0, 10, handleScoreChange)"
+                                        class="w-10 h-10 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded-lg font-black text-xl text-slate-700 shadow-2xs select-none disabled:opacity-40"
+                                        {% if is_locked %}disabled{% endif %}
+                                        title="Increase Player 1 score by 0.25">
+                                    +
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1 mt-1.5 flex-wrap">
+                                <button type="button" onclick="quickSetP1(6.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">6.0</button>
+                                <button type="button" onclick="quickSetP1(7.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">7.0</button>
+                                <button type="button" onclick="quickSetP1(8.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">8.0</button>
+                                <button type="button" onclick="quickSetP1(8.5)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">8.5</button>
+                                <button type="button" onclick="quickSetP1(9.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">9.0</button>
+                                <button type="button" onclick="quickSetP1(0.0)" class="text-[10px] px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 font-bold ml-auto">0 (Fall)</button>
+                            </div>
                         </div>
                     </div>
-                    <span class="inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <i data-lucide="check" class="w-3 h-3 mr-1"></i> Observed
-                    </span>
-                </div>
-            </div>
 
-            <!-- Pair Formation -->
-            <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/50 space-y-3">
-                <span class="text-xs font-bold text-slate-700">Pair Formation</span>
-                <div class="flex items-center space-x-3 bg-white p-3 rounded-xl border border-slate-100">
-                    <div class="text-4xl">🧘🧘</div>
-                    <div>
-                        <div class="font-bold text-sm text-slate-900">Side-by-side</div>
-                        <div class="text-xs text-slate-500">(Tree Pose Synchrony)</div>
+                    <!-- Player 2 -->
+                    <div class="border border-slate-200 rounded-xl p-3 space-y-2 bg-slate-50/40">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-xs text-slate-900">
+                                Player 2 {% if entry.partner_athlete %}– Chest #{{ entry.partner_athlete.chest_number }}{% endif %}
+                            </span>
+                            <span class="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">Athlete 2</span>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" 
+                                        onclick="TYSAQuarterInput.step(document.getElementById('inputP2Exec'), -0.25, 0, 10, handleScoreChange)"
+                                        class="w-10 h-10 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded-lg font-black text-xl text-slate-700 shadow-2xs select-none disabled:opacity-40"
+                                        {% if is_locked %}disabled{% endif %}
+                                        title="Decrease Player 2 score by 0.25">
+                                    −
+                                </button>
+                                <input type="text"
+                                       inputmode="decimal"
+                                       id="inputP2Exec"
+                                       value="{% if score_item.chest_b_execution is not None %}{{ score_item.chest_b_execution }}{% endif %}"
+                                       placeholder="Enter score"
+                                       oninput="handleScoreChange()"
+                                       {% if is_locked %}disabled{% endif %}
+                                       class="w-full text-2xl font-black px-2 py-1.5 bg-white border border-slate-300 rounded-lg outline-none focus:border-teal-700 text-slate-900 text-center font-mono placeholder:text-slate-400 placeholder:text-base placeholder:font-normal">
+                                <button type="button" 
+                                        onclick="TYSAQuarterInput.step(document.getElementById('inputP2Exec'), 0.25, 0, 10, handleScoreChange)"
+                                        class="w-10 h-10 shrink-0 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded-lg font-black text-xl text-slate-700 shadow-2xs select-none disabled:opacity-40"
+                                        {% if is_locked %}disabled{% endif %}
+                                        title="Increase Player 2 score by 0.25">
+                                    +
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1 mt-1.5 flex-wrap">
+                                <button type="button" onclick="quickSetP2(6.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">6.0</button>
+                                <button type="button" onclick="quickSetP2(7.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">7.0</button>
+                                <button type="button" onclick="quickSetP2(8.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">8.0</button>
+                                <button type="button" onclick="quickSetP2(8.5)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">8.5</button>
+                                <button type="button" onclick="quickSetP2(9.0)" class="text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700 hover:bg-slate-100">9.0</button>
+                                <button type="button" onclick="quickSetP2(0.0)" class="text-[10px] px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 font-bold ml-auto">0 (Fall)</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Player Execution Scores -->
-        <div class="space-y-4 pt-4 border-t border-slate-100">
-            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Player Execution Scores</h3>
+            <!-- Live Shared BV Calculation -->
+            <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                <h3 class="text-[10px] font-bold text-slate-700 uppercase tracking-wide">Live Calculation <span class="text-slate-400 font-normal lowercase">(shared BV)</span></h3>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Player 1 -->
-                <div class="border border-slate-200 rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="font-bold text-sm text-slate-900">Player 1 – Chest No. 121</span>
-                        <span class="text-xs text-slate-400">SAMPLE-003</span>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                    <!-- Box 1 -->
+                    <div class="flex-1 bg-white p-2 rounded-lg border border-slate-200 text-center">
+                        <span class="text-[10px] text-slate-500 block leading-tight" id="calcAvgLabel">Avg Exec (P1 + P2) / 2</span>
+                        <span class="text-xl font-black text-slate-900 font-mono" id="calcAvgValue">8.00</span>
                     </div>
-                    <div>
-                        <label class="block text-xs text-slate-500 mb-1">Execution Score (0.00 – 10.00)</label>
-                        <input type="number" step="0.25" value="8.00" class="w-full text-2xl font-black px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-teal-700 text-slate-900">
+
+                    <span class="text-base font-bold text-slate-400 text-center">×</span>
+
+                    <!-- Box 2 -->
+                    <div class="flex-1 bg-white p-2 rounded-lg border border-slate-200 text-center">
+                        <span class="text-[10px] text-slate-500 block leading-tight">Base Value (BV)</span>
+                        <span class="text-xl font-black text-slate-900 font-mono"><span id="calcBvValue">0.80</span> <span class="text-[9px] text-slate-400 font-normal">(shared)</span></span>
                     </div>
-                </div>
 
-                <!-- Player 2 -->
-                <div class="border border-slate-200 rounded-2xl p-5 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="font-bold text-sm text-slate-900">Player 2 – Chest No. 122</span>
-                        <span class="text-xs text-slate-400">SAMPLE-003</span>
+                    <span class="text-base font-bold text-slate-400 text-center">=</span>
+
+                    <!-- Box 3 -->
+                    <div class="flex-1 bg-emerald-50 p-2 rounded-lg border border-emerald-200 text-center">
+                        <span class="text-[10px] text-emerald-800 font-semibold block leading-tight" id="calcScoreLabel">Asana Effective Score</span>
+                        <span class="text-2xl font-black text-emerald-950 font-mono" id="calcEffectiveValue">6.400</span>
                     </div>
-                    <div>
-                        <label class="block text-xs text-slate-500 mb-1">Execution Score (0.00 – 10.00)</label>
-                        <input type="number" step="0.25" value="6.00" class="w-full text-2xl font-black px-4 py-3 bg-slate-50 border border-slate-300 rounded-xl outline-none focus:bg-white focus:border-teal-700 text-slate-900">
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Calculation (shared BV) matching 20_Rhythmic_Pair_D_Judge.png -->
-        <div class="space-y-3 pt-4 border-t border-slate-100">
-            <h3 class="text-xs font-bold text-slate-700">Calculation <span class="text-slate-400 font-normal">(shared BV)</span></h3>
-
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
-                <!-- Box 1 -->
-                <div class="flex-1 bg-white p-4 rounded-xl border border-slate-200 text-center">
-                    <span class="text-xs text-slate-500 block">Average Execution (8.00 + 6.00) / 2</span>
-                    <span class="text-2xl font-black text-slate-900">7.00</span>
-                </div>
-
-                <span class="text-xl font-bold text-slate-400 text-center">×</span>
-
-                <!-- Box 2 -->
-                <div class="flex-1 bg-white p-4 rounded-xl border border-slate-200 text-center">
-                    <span class="text-xs text-slate-500 block">Base Value (BV)</span>
-                    <span class="text-2xl font-black text-slate-900">0.90 <span class="text-xs text-slate-400 font-normal">(shared)</span></span>
-                </div>
-
-                <span class="text-xl font-bold text-slate-400 text-center">=</span>
-
-                <!-- Box 3 -->
-                <div class="flex-1 bg-emerald-50 p-4 rounded-xl border border-emerald-200 text-center">
-                    <span class="text-xs text-emerald-800 font-semibold block">Asana Score (7.00 × 0.90)</span>
-                    <span class="text-3xl font-black text-emerald-950">6.30</span>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Bottom Actions matching 20_Rhythmic_Pair_D_Judge.png -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-        <button type="button" class="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+        <button type="button"
+                id="btnPrevAsana"
+                onclick="navPrev()"
+                class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
             <span>Previous Asana</span>
         </button>
 
-        <div class="flex items-center space-x-3">
-            <button type="button" class="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition">
+        <div class="flex items-center space-x-2.5">
+            <button type="button"
+                    onclick="saveCurrentItem(true)"
+                    {% if is_locked %}disabled{% endif %}
+                    class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold transition">
                 Save Draft
             </button>
-            <button type="button" class="px-6 py-2.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs transition">
-                Submit Marks
+            <button type="button"
+                    onclick="submitFinalSheet()"
+                    {% if is_locked %}disabled{% endif %}
+                    id="btnSubmitSheet"
+                    class="px-5 py-2 bg-teal-800 hover:bg-teal-900 text-white rounded-lg text-xs font-semibold shadow-xs transition disabled:opacity-50 flex items-center space-x-1.5">
+                <i data-lucide="check-circle" class="w-4 h-4"></i>
+                <span>Submit &amp; Lock Sheet</span>
             </button>
-            <button type="button" class="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
+            <button type="button"
+                    id="btnNextAsana"
+                    onclick="navNext()"
+                    class="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition">
                 <span>Next Asana</span>
                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
             </button>
         </div>
     </div>
 </div>
+
+<script>
+// Load serialized asana items from Django context
+let asanas = {{ asanas_json|safe }};
+let currentSeq = {{ current_seq }};
+const totalItems = 10;
+const isLocked = {{ is_locked|yesno:"true,false" }};
+let autosaveTimeout = null;
+
+// Initialize view
+document.addEventListener('DOMContentLoaded', () => {
+    selectAsana(currentSeq, false);
+});
+
+function selectAsana(seq, autoSavePrevious = true) {
+    if (autoSavePrevious && currentSeq !== seq && !isLocked) {
+        saveCurrentItem(false);
+    }
+
+    currentSeq = seq;
+    const item = asanas.find(a => a.seq === currentSeq) || asanas[0];
+
+    // Update Pills
+    for (let i = 1; i <= totalItems; i++) {
+        const btn = document.getElementById(`pill-btn-${i}`);
+        const itm = asanas.find(a => a.seq === i);
+        if (!btn || !itm) continue;
+
+        if (i === currentSeq) {
+            btn.className = "w-10 h-10 rounded-xl font-bold flex flex-col items-center justify-center text-xs transition relative border bg-teal-800 text-white border-teal-800 shadow-sm ring-2 ring-teal-600/30";
+        } else if (itm.is_completed) {
+            btn.className = "w-10 h-10 rounded-xl font-bold flex flex-col items-center justify-center text-xs transition relative border bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100";
+        } else {
+            btn.className = "w-10 h-10 rounded-xl font-bold flex flex-col items-center justify-center text-xs transition relative border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100";
+        }
+
+        const dot = document.getElementById(`pill-dot-${i}`);
+        if (dot) {
+            dot.className = `w-1.5 h-1.5 rounded-full mt-0.5 ${itm.is_completed ? (i === currentSeq ? 'bg-emerald-300' : 'bg-emerald-500') : 'bg-transparent'}`;
+        }
+    }
+
+    // Update Header and Heading
+    document.getElementById('currentSeqDisplay').innerText = `${currentSeq} of ${totalItems}`;
+    document.getElementById('asanaHeading').innerText = `Asana ${currentSeq} of ${totalItems}`;
+    document.getElementById('declaredCodeText').innerText = item.code;
+    document.getElementById('sharedBvText').innerText = Number(item.bv).toFixed(2);
+
+    // Update Pose Cards (Image, Code, BV ONLY)
+    document.getElementById('cardDeclaredCode').innerText = item.code;
+    const cardSharedBv = document.getElementById('cardSharedBv');
+    if (cardSharedBv) cardSharedBv.innerText = Number(item.bv).toFixed(2);
+
+    const poseContainer = document.getElementById('poseImgContainer');
+    if (item.image_url) {
+        poseContainer.innerHTML = `<img id="poseMainImage" src="${item.image_url}" alt="${item.code}" class="max-h-full max-w-full object-contain">`;
+    } else {
+        poseContainer.innerHTML = `<span id="poseEmoji" class="text-6xl">🧘</span>`;
+    }
+
+    // Update Player execution inputs
+    document.getElementById('inputP1Exec').value = (item.p1 !== null && item.p1 !== undefined) ? Number(item.p1).toFixed(2) : '';
+    document.getElementById('inputP2Exec').value = (item.p2 !== null && item.p2 !== undefined) ? Number(item.p2).toFixed(2) : '';
+
+    // Refresh live math preview
+    updateMathPreview();
+
+    // Update Prev / Next button states
+    document.getElementById('btnPrevAsana').disabled = (currentSeq <= 1);
+    document.getElementById('btnNextAsana').disabled = (currentSeq >= totalItems);
+
+    if (window.lucide) {
+        lucide.createIcons();
+    }
+}
+
+function handleScoreChange() {
+    updateMathPreview();
+    scheduleAutoSave();
+}
+
+function updateMathPreview() {
+    const item = asanas.find(a => a.seq === currentSeq);
+    if (!item) return;
+
+    const rawP1 = document.getElementById('inputP1Exec').value.trim();
+    const rawP2 = document.getElementById('inputP2Exec').value.trim();
+
+    const p1 = rawP1 !== '' ? Math.min(10.0, Math.max(0.0, parseFloat(rawP1) || 0.0)) : null;
+    const p2 = rawP2 !== '' ? Math.min(10.0, Math.max(0.0, parseFloat(rawP2) || 0.0)) : null;
+
+    const bv = parseFloat(item.bv) || 0.8;
+    let avg = null;
+    let raw = 0.0;
+    let eff = 0.0;
+
+    if (p1 !== null && p2 !== null) {
+        avg = (p1 + p2) / 2.0;
+        raw = avg * bv;
+        eff = item.is_valid ? raw : 0.0;
+        item.is_completed = true;
+    } else {
+        item.is_completed = false;
+    }
+
+    item.p1 = p1;
+    item.p2 = p2;
+    item.avg_exec = avg;
+    item.raw = raw;
+    item.eff = eff;
+
+    if (p1 !== null && p2 !== null) {
+        document.getElementById('calcAvgLabel').innerText = `Average Execution (${p1.toFixed(2)} + ${p2.toFixed(2)}) / 2`;
+        document.getElementById('calcAvgValue').innerText = avg.toFixed(2);
+        document.getElementById('calcBvValue').innerText = bv.toFixed(2);
+        document.getElementById('calcEffectiveValue').innerText = eff.toFixed(3);
+    } else {
+        document.getElementById('calcAvgLabel').innerText = `Average Execution (P1 + P2) / 2`;
+        document.getElementById('calcAvgValue').innerText = '—';
+        document.getElementById('calcBvValue').innerText = bv.toFixed(2);
+        document.getElementById('calcEffectiveValue').innerText = '—';
+    }
+
+    // Update sheet totals
+    recalcTotal();
+}
+
+function recalcTotal() {
+    let sumEff = 0;
+    let countComp = 0;
+    asanas.forEach(a => {
+        sumEff += parseFloat(a.eff) || 0;
+        if (a.is_completed) countComp++;
+    });
+
+    document.getElementById('headerTotalEffective').innerText = sumEff.toFixed(3);
+    const badge = document.getElementById('headerProgressBadge');
+    if (badge) {
+        badge.innerText = `${countComp}/10 Scored`;
+        if (countComp === 10) {
+            badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800";
+        } else {
+            badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800";
+        }
+    }
+}
+
+function quickSetP1(val) {
+    if (isLocked) return;
+    document.getElementById('inputP1Exec').value = Number(val).toFixed(2);
+    handleScoreChange();
+}
+
+function quickSetP2(val) {
+    if (isLocked) return;
+    document.getElementById('inputP2Exec').value = Number(val).toFixed(2);
+    handleScoreChange();
+}
+
+function navPrev() {
+    if (currentSeq > 1) {
+        selectAsana(currentSeq - 1);
+    }
+}
+
+function navNext() {
+    if (currentSeq < totalItems) {
+        selectAsana(currentSeq + 1);
+    }
+}
+
+function scheduleAutoSave() {
+    if (isLocked) return;
+    const indicator = document.getElementById('saveStatusIndicator');
+    if (indicator) indicator.innerText = "Unsaved changes...";
+
+    if (autosaveTimeout) clearTimeout(autosaveTimeout);
+    autosaveTimeout = setTimeout(() => {
+        saveCurrentItem(false);
+    }, 700);
+}
+
+function saveCurrentItem(showAlert = false) {
+    if (isLocked) return;
+    const item = asanas.find(a => a.seq === currentSeq);
+    if (!item) return;
+
+    const p1 = document.getElementById('inputP1Exec').value;
+    const p2 = document.getElementById('inputP2Exec').value;
+
+    const formData = new FormData();
+    formData.append('is_ajax', '1');
+    formData.append('action', 'save_item');
+    formData.append('item_seq', currentSeq);
+    formData.append('chest_a_exec', p1);
+    formData.append('chest_b_exec', p2);
+    formData.append('bv_score', item.bv);
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+    const indicator = document.getElementById('saveStatusIndicator');
+    if (indicator) indicator.innerText = "Saving...";
+
+    fetch(window.location.href, {
+        method: 'POST',
+        body: formData,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success') {
+            item.is_completed = data.is_completed;
+            item.eff = data.effective_item_score;
+            if (indicator) indicator.innerText = "Saved ✓";
+
+            // Update pill styling
+            const pill = document.getElementById(`pill-btn-${currentSeq}`);
+            const dot = document.getElementById(`pill-dot-${currentSeq}`);
+            if (pill && currentSeq !== currentSeq) {
+                pill.className = item.is_completed
+                    ? "w-10 h-10 rounded-xl font-bold flex flex-col items-center justify-center text-xs transition relative border bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
+                    : "w-10 h-10 rounded-xl font-bold flex flex-col items-center justify-center text-xs transition relative border bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100";
+            }
+            if (dot) dot.className = item.is_completed ? "w-1.5 h-1.5 rounded-full mt-0.5 bg-emerald-300" : "w-1.5 h-1.5 rounded-full mt-0.5 bg-slate-300";
+
+            if (showAlert) {
+                alert(`Asana #${currentSeq} marks saved! Effective score: ${Number(data.effective_item_score).toFixed(3)}`);
+            }
+            recalcTotal();
+        }
+    })
+    .catch(err => {
+        console.error('Save error:', err);
+        if (indicator) indicator.innerText = "Error saving";
+    });
+}
+
+function submitFinalSheet() {
+    if (isLocked) return;
+    if (!confirm("Are you sure you want to submit and lock all 10 Rhythmic Pair scores? Once locked, marks cannot be altered without Chief Judge authorization.")) {
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append('is_ajax', '1');
+    formData.append('action', 'submit_sheet');
+    formData.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+
+    fetch(window.location.href, {
+        method: 'POST',
+        body: formData,
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.status === 'success') {
+            alert(data.message || "Rhythmic Pair D marks submitted and locked successfully!");
+            window.location.reload();
+        } else {
+            alert("Submission error: " + (data.message || "Unknown error"));
+        }
+    })
+    .catch(err => {
+        console.error('Submit error:', err);
+        alert("Failed to submit sheet. Please try again.");
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof TYSAQuarterInput !== 'undefined') {
+        const p1El = document.getElementById('inputP1Exec');
+        const p2El = document.getElementById('inputP2Exec');
+        if (p1El) TYSAQuarterInput.attach(p1El, { min: 0, max: 10, onChange: handleScoreChange });
+        if (p2El) TYSAQuarterInput.attach(p2El, { min: 0, max: 10, onChange: handleScoreChange });
+    }
+});
+</script>
 {% endblock %}
