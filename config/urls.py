@@ -107,6 +107,11 @@ urlpatterns = [
     path('scoring/chief-judge/', scoring_views.scoring_chief_judge, name='scoring_chief_judge'),
     path('scoring/my-scores/', scoring_views.judge_my_scores, name='judge_my_scores'),
 
+    # Central Disqualification & Reinstatement APIs
+    path('api/scoring/disqualify/', scoring_views.api_disqualify_performance, name='api_disqualify_performance'),
+    path('api/scoring/reinstate/', scoring_views.api_reinstate_performance, name='api_reinstate_performance'),
+    path('api/scoring/disqualification-status/<int:perf_id>/', scoring_views.api_disqualification_status, name='api_disqualification_status'),
+
     # CD Corrections & Jury & Appeals
     path('cd/corrections/', corr_views.cd_corrections, name='cd_corrections'),
     path('jury/', corr_views.jury_view, name='jury_view'),

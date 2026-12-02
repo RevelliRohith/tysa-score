@@ -111,6 +111,34 @@ def public_live_display(request, championship_id=None, panel_id=None, event_id=N
 
     top_scores = ranked_entries[:3]
 
+    # Disqualified entries for this division (never placed on podium or ordinary ranking)
+    dq_qs = Performance.objects.filter(
+        status=PerformanceStatus.DISQUALIFIED
+    ).select_related(
+        'event_entry__registration__athlete', 'event_entry__partner_athlete',
+        'event_entry__event_config', 'event_entry__age_category'
+    )
+    if championship:
+        dq_qs = dq_qs.filter(event_entry__registration__championship=championship)
+    if current_event:
+        dq_qs = dq_qs.filter(event_entry__event_config=current_event)
+    if current_cat:
+        dq_qs = dq_qs.filter(event_entry__age_category=current_cat)
+    if gender:
+        dq_qs = dq_qs.filter(event_entry__gender=gender)
+    if round_type:
+        dq_qs = dq_qs.filter(round_type=round_type)
+    disqualified_entries = [
+        {
+            'performance': p,
+            'chest_number': p.event_entry.chest_number or '--',
+            'display_names': p.event_entry.display_names,
+            'district': p.event_entry.district,
+            'dq_record': p.active_disqualification or p.latest_disqualification,
+        }
+        for p in dq_qs
+    ]
+
     # Total registered competitors for this specific division
     from registrations.models import EventEntry
     division_total_count = EventEntry.objects.filter(
@@ -133,6 +161,7 @@ def public_live_display(request, championship_id=None, panel_id=None, event_id=N
         'current_entry': current_entry,
         'top_scores': top_scores,
         'ranked_entries': ranked_entries,
+        'disqualified_entries': disqualified_entries,
         'panels': panels,
         'target_panel': target_panel,
         'event_configs': event_configs,
@@ -149,6 +178,15 @@ def scoreboard_view(request):
         status__in=[PerformanceStatus.PROVISIONAL_RELEASED, PerformanceStatus.CD_FINALIZED]
     ).select_related('event_entry__registration__athlete').order_by('-final_score', '-provisional_score')
 
+    dq_qs = Performance.objects.filter(
+        status=PerformanceStatus.DISQUALIFIED
+    ).select_related('event_entry__registration__athlete', 'event_entry__partner_athlete', 'event_entry__event_config', 'event_entry__age_category')
+    if championship:
+        released_qs = released_qs.filter(event_entry__registration__championship=championship)
+        dq_qs = dq_qs.filter(event_entry__registration__championship=championship)
+
+    disqualified_list = list(dq_qs)
+
     state_logo = championship.branding_logos.filter(logo_type='STATE').first() if championship else None
     district_logo = championship.branding_logos.filter(logo_type='DISTRICT').first() if championship else None
     other_logos = championship.branding_logos.exclude(logo_type__in=['STATE', 'DISTRICT']) if championship else None
@@ -156,6 +194,7 @@ def scoreboard_view(request):
     return render(request, 'results/scoreboard.html', {
         'championship': championship,
         'results': released_qs,
+        'disqualified_results': disqualified_list,
         'state_logo': state_logo,
         'district_logo': district_logo,
         'other_logos': other_logos,

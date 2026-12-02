@@ -104,9 +104,19 @@ def cd_dashboard(request):
                 'roster': r_list
             })
 
+    from scoring.models import DisqualificationRecord
+    dq_records = list(
+        DisqualificationRecord.objects.filter(championship=championship)
+        .select_related('performance', 'event_entry__registration__athlete', 'event_entry__partner_athlete', 'event_config', 'age_category')
+        .order_by('-disqualified_at')[:25]
+    )
+    active_dq_count = DisqualificationRecord.objects.filter(championship=championship, is_active=True).count()
+
     return render(request, 'competition/cd_dashboard.html', {
         'championship': championship,
         'active_grants': active_grants,
+        'dq_records': dq_records,
+        'active_dq_count': active_dq_count,
         'locked_rolls': locked_rolls,
         'total_rolls': total_rolls,
         'cleared_athletes': cleared_athletes,
@@ -1832,7 +1842,7 @@ def stage_manager(request):
                 # Check for unapproved / unfinalized performances
                 unapproved_perfs = [
                     p for p in active_perfs 
-                    if p.status not in [PerformanceStatus.PROVISIONAL_RELEASED, PerformanceStatus.CD_FINALIZED] 
+                    if p.status not in [PerformanceStatus.PROVISIONAL_RELEASED, PerformanceStatus.CD_FINALIZED, PerformanceStatus.DISQUALIFIED] 
                     and not p.chief_approved_by
                 ]
                 if unapproved_perfs:
@@ -1866,8 +1876,11 @@ def stage_manager(request):
                     defaults={'batch': batch, 'status': PerformanceStatus.IN_PROGRESS}
                 )
                 perf.batch = batch
-                perf.status = PerformanceStatus.IN_PROGRESS
-                perf.save(update_fields=['batch', 'status'])
+                if perf.status != PerformanceStatus.DISQUALIFIED:
+                    perf.status = PerformanceStatus.IN_PROGRESS
+                    perf.save(update_fields=['batch', 'status'])
+                else:
+                    perf.save(update_fields=['batch'])
 
             AuditLog.log(
                 action="STAGE_PUSH_BATCH",
@@ -1890,6 +1903,8 @@ def stage_manager(request):
             if active_batch:
                 perfs = Performance.objects.filter(batch=active_batch)
                 for p in perfs:
+                    if p.status == PerformanceStatus.DISQUALIFIED:
+                        continue
                     p.status = PerformanceStatus.PROVISIONAL_RELEASED
                     p.chief_approved_by = current_panel.chief_judge or request.user
                     p.chief_approved_at = timezone.now()
@@ -1983,10 +1998,10 @@ def stage_manager(request):
     is_stopped = active_perf and active_perf.status == PerformanceStatus.STOPPED_PENDING_DECISION
     repush_authorized = active_perf and active_perf.repush_authorized
     
-    # Next athlete push is eligible ONLY if stage is clear OR Chief Judge has finalized/released and no hold/stop/repush is pending
+    # Next athlete push is eligible ONLY if stage is clear OR Chief Judge has finalized/released (or disqualified) and no hold/stop/repush is pending
     can_push_next = (
         active_batch is None or (
-            all(p.status in [PerformanceStatus.PROVISIONAL_RELEASED, PerformanceStatus.CD_FINALIZED] or p.chief_approved_by is not None for p in active_perfs)
+            all(p.status in [PerformanceStatus.PROVISIONAL_RELEASED, PerformanceStatus.CD_FINALIZED, PerformanceStatus.DISQUALIFIED] or p.chief_approved_by is not None for p in active_perfs)
             and not is_held and not is_stopped and not repush_authorized
         )
     )

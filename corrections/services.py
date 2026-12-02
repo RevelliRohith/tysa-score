@@ -285,6 +285,12 @@ def finalize_performance_by_cd(user, performance_id, championship):
         if not perf:
             raise ValidationError(f"Performance #{performance_id} not found in championship '{championship.name}'.")
 
+        if perf.status == PerformanceStatus.DISQUALIFIED:
+            raise ValidationError(
+                f"Cannot finalize score for Chest {perf.chest_number}: Competitor is currently DISQUALIFIED "
+                f"({perf.disqualification_reason or 'Official DQ'}). Reinstate first if eligible."
+            )
+
         # 1. Check open correction grants
         open_grants_count = perf.correction_grants.filter(status=GrantStatus.OPEN).count()
         if open_grants_count > 0:

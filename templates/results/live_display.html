@@ -213,6 +213,22 @@
             </div>
         </section>
 
+        {% if disqualified_entries %}
+        <!-- Non-ranked Disqualified Entries Notice (Excluded from Podium & Ordinary Rankings) -->
+        <section class="shrink-0 bg-rose-950/60 rounded-xl border border-rose-800/70 px-4 py-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-rose-700 text-white font-black uppercase tracking-wider text-[10px]">DISQUALIFIED</span>
+                {% for dq_item in disqualified_entries %}
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-900/90 border border-rose-700/50 text-rose-100">
+                    <strong class="font-mono text-rose-300">#{{ dq_item.chest_number }}</strong>
+                    <span class="font-bold">{{ dq_item.display_names }}</span>
+                    <span class="text-rose-300/80 text-[10px]">({{ dq_item.dq_record.reason|default:dq_item.performance.disqualification_reason|default:"Disqualified" }})</span>
+                </span>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
     </main>
 
     <!-- Footer Bar -->

@@ -159,5 +159,21 @@
             Score awaiting approval
         </div>
     </div>
+
+    {% if disqualified_entries %}
+    <div class="bg-rose-50 border border-rose-300 rounded-xl p-4 space-y-2">
+        <h3 class="text-xs font-black text-rose-900 uppercase tracking-wider">Disqualified Entries (Excluded from Podium &amp; Rankings)</h3>
+        <div class="flex flex-wrap gap-2">
+            {% for dq in disqualified_entries %}
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-rose-200 text-xs">
+                <strong class="font-mono text-rose-800">#{{ dq.chest_number|default:"--" }}</strong>
+                <span class="font-bold text-slate-900">{{ dq.event_entry.display_names }}</span>
+                <span class="px-1.5 py-0.2 rounded bg-rose-700 text-white text-[10px] font-black">DISQUALIFIED</span>
+                <span class="text-slate-500 text-[11px]">({{ dq.reason }})</span>
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endblock %}

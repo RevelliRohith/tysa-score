@@ -39,7 +39,7 @@
                 <div class="bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2 flex items-center space-x-2 text-xs">
                     <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
                     <span class="text-slate-300 font-medium text-[11px]">Live Sync</span>
-                    <span class="text-slate-500 font-mono text-[10px] hidden sm:inline" id="sync-counter">(refreshing in 6s)</span>
+                    <span class="text-slate-500 font-mono text-[10px] hidden sm:inline" id="sync-counter">(auto-sync active)</span>
                 </div>
                 <button type="button" onclick="window.location.reload();" 
                         class="px-3 py-2 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-bold transition flex items-center space-x-1.5 shadow-sm cursor-pointer">
@@ -162,13 +162,21 @@
                 <div class="text-right">
                     <span class="text-[10px] text-slate-400 uppercase font-bold block">Overall Status</span>
                     <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold 
-                        {% if selected_perf.status == 'PROVISIONAL_RELEASED' %}bg-emerald-100 text-emerald-800 border border-emerald-300
+                        {% if selected_perf.status == 'DISQUALIFIED' %}bg-rose-700 text-white border border-rose-900
+                        {% elif selected_perf.is_reinstated %}bg-indigo-100 text-indigo-900 border border-indigo-300
+                        {% elif selected_perf.status == 'PROVISIONAL_RELEASED' %}bg-emerald-100 text-emerald-800 border border-emerald-300
                         {% elif selected_perf.status == 'CD_FINALIZED' %}bg-purple-100 text-purple-800 border border-purple-300
                         {% elif selected_perf.status == 'HELD' %}bg-amber-100 text-amber-900 border border-amber-400
                         {% elif selected_perf.status == 'STOPPED_PENDING_DECISION' %}bg-rose-100 text-rose-800 border border-rose-300
                         {% else %}bg-amber-100 text-amber-800 border border-amber-300{% endif %}">
-                        {% if selected_perf.status == 'PROVISIONAL_RELEASED' %}
+                        {% if selected_perf.status == 'DISQUALIFIED' %}
+                        <i data-lucide="ban" class="w-3.5 h-3.5 mr-1 text-white"></i> DISQUALIFIED
+                        {% elif selected_perf.is_reinstated %}
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 mr-1 text-indigo-700"></i> REINSTATED
+                        {% elif selected_perf.status == 'PROVISIONAL_RELEASED' %}
                         <i data-lucide="check-check" class="w-3.5 h-3.5 mr-1 text-emerald-700"></i> Provisional Released
+                        {% elif selected_perf.status == 'CD_FINALIZED' %}
+                        <i data-lucide="shield-check" class="w-3.5 h-3.5 mr-1 text-purple-700"></i> CD Finalized
                         {% elif selected_perf.status == 'HELD' %}
                         <i data-lucide="pause-circle" class="w-3.5 h-3.5 mr-1 text-amber-700"></i> Performance On Hold
                         {% else %}
@@ -741,23 +749,63 @@
             {% endif %}
         </div>
 
-        <form method="POST" class="inline">
-            {% csrf_token %}
-            <input type="hidden" name="performance_id" value="{{ selected_perf.id }}">
-            <button type="submit" name="action" value="provisional_release"
-                    {% if not score_calc.can_release %}disabled{% endif %}
-                    class="px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition flex items-center space-x-2
-                    {% if score_calc.can_release %}bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer{% else %}bg-slate-200 text-slate-400 cursor-not-allowed{% endif %}">
-                <i data-lucide="radio" class="w-4 h-4"></i>
-                <span>Approve & Release Provisional Score (Chest {{ selected_perf.chest_number }})</span>
+        <div class="flex flex-wrap items-center gap-2">
+            {% if can_disqualify and selected_perf.status != 'DISQUALIFIED' %}
+            <button type="button"
+                    id="chiefDisqualifyBtn"
+                    onclick="openDisqualifyModal({
+                        performanceId: {{ selected_perf.id }},
+                        source: 'CHIEF_JUDGE',
+                        athleteName: '{{ selected_perf.event_entry.display_names|escapejs }}',
+                        chestNumber: '{{ selected_perf.chest_number|escapejs }}',
+                        eventName: '{{ panel.event_config.get_event_type_display|escapejs }}',
+                        ageCategory: '{{ panel.age_category.name|escapejs }}',
+                        roundName: '{{ panel.get_round_type_display|escapejs }}'
+                    })"
+                    class="px-4 py-2.5 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center space-x-2 cursor-pointer">
+                <i data-lucide="ban" class="w-4 h-4"></i>
+                <span>DISQUALIFY</span>
             </button>
-        </form>
+            {% endif %}
+
+            {% if can_reinstate and selected_perf.status == 'DISQUALIFIED' %}
+            <button type="button"
+                    id="chiefReinstateBtn"
+                    onclick="openReinstateModal({
+                        performanceId: {{ selected_perf.id }},
+                        athleteName: '{{ selected_perf.event_entry.display_names|escapejs }}',
+                        chestNumber: '{{ selected_perf.chest_number|escapejs }}',
+                        eventName: '{{ panel.event_config.get_event_type_display|escapejs }}',
+                        ageCategory: '{{ panel.age_category.name|escapejs }}',
+                        roundName: '{{ panel.get_round_type_display|escapejs }}',
+                        originalReason: '{% if active_dq %}{{ active_dq.reason|escapejs }}{% elif latest_dq %}{{ latest_dq.reason|escapejs }}{% else %}{{ selected_perf.disqualification_reason|escapejs }}{% endif %}'
+                    })"
+                    class="px-4 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-black shadow-sm transition flex items-center space-x-2 cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span>REMOVE DISQUALIFICATION / REINSTATE ATHLETE</span>
+            </button>
+            {% endif %}
+
+            <form method="POST" class="inline">
+                {% csrf_token %}
+                <input type="hidden" name="performance_id" value="{{ selected_perf.id }}">
+                <button type="submit" name="action" value="provisional_release"
+                        {% if not score_calc.can_release or selected_perf.status == 'DISQUALIFIED' %}disabled{% endif %}
+                        class="px-6 py-2.5 rounded-xl text-xs font-bold shadow-sm transition flex items-center space-x-2
+                        {% if score_calc.can_release and selected_perf.status != 'DISQUALIFIED' %}bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer{% else %}bg-slate-200 text-slate-400 cursor-not-allowed{% endif %}">
+                    <i data-lucide="radio" class="w-4 h-4"></i>
+                    <span>{% if selected_perf.status == 'DISQUALIFIED' %}Release Blocked (DISQUALIFIED){% else %}Approve & Release Provisional Score (Chest {{ selected_perf.chest_number }}){% endif %}</span>
+                </button>
+            </form>
+        </div>
     </div>
     {% endif %}
 
 </div>
 
-<!-- Auto-refresh polling script for live live updates at the venue -->
+{% include 'scoring/disqualification_modals.html' %}
+
+<!-- Auto-refresh polling script for live updates at the venue -->
 <script>
     (function() {
         // Preserve scroll position across page reloads & athlete clicks
@@ -786,22 +834,40 @@
             });
         });
 
-        // Only auto-refresh if performance is still pending/unreleased
+        // Smooth background auto-sync: polls without jarring full-page reloads and only updates DOM when data changes
         const isReleased = {% if selected_perf and selected_perf.status == 'PROVISIONAL_RELEASED' %}true{% else %}false{% endif %};
-        
         if (!isReleased) {
-            refreshTimer = setInterval(function() {
-                secondsLeft--;
-                if (counterEl) {
-                    counterEl.textContent = `(refreshing in ${secondsLeft}s)`;
+            let lastHtml = null;
+            refreshTimer = setInterval(async function() {
+                const dqModal = document.getElementById('tysaDisqualifyModal');
+                const reinModal = document.getElementById('tysaReinstateModal');
+                if ((dqModal && !dqModal.classList.contains('hidden')) || (reinModal && !reinModal.classList.contains('hidden'))) {
+                    return;
                 }
-                if (secondsLeft <= 0) {
-                    clearInterval(refreshTimer);
-                    refreshTimer = null;
-                    // Retain current URL so if user switched to another chest (?perf_id=...), it refreshes on THAT chest
-                    window.location.reload();
+                if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
+                    return;
                 }
-            }, 1000);
+                try {
+                    const resp = await fetch(window.location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                    if (!resp.ok) return;
+                    const html = await resp.text();
+                    const doc = new DOMParser().parseFromString(html, 'text/html');
+                    const newMain = doc.querySelector('main') || doc.body;
+                    const curMain = document.querySelector('main') || document.body;
+                    if (newMain && curMain) {
+                        const nextStr = newMain.innerHTML;
+                        if (lastHtml !== null && nextStr !== lastHtml) {
+                            const scrollY = window.scrollY;
+                            curMain.innerHTML = nextStr;
+                            window.scrollTo(0, scrollY);
+                            if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+                        }
+                        lastHtml = nextStr;
+                    }
+                } catch (e) {
+                    // Ignore transient network errors
+                }
+            }, 5000);
         } else if (counterEl) {
             counterEl.textContent = '(provisional released)';
         }

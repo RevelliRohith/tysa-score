@@ -495,6 +495,105 @@ def user_can_grant_correction(user, championship):
         return False
     return ScopedRole.objects.filter(user=user, championship=championship, role=RoleChoices.CD).exists()
 
+
+def _matching_panels_for_performance(performance):
+    """Returns active JudgePanel queryset matching a Performance's batch or division."""
+    if not performance or not performance.event_entry:
+        return JudgePanel.objects.none()
+    ee = performance.event_entry
+    champ = ee.registration.championship
+    if performance.batch and performance.batch.panel_id:
+        return JudgePanel.objects.filter(id=performance.batch.panel_id)
+    return JudgePanel.objects.filter(
+        championship=champ,
+        event_config=ee.event_config,
+        age_category=ee.age_category,
+        gender=ee.gender,
+        round_type=performance.round_type,
+        is_active=True,
+    )
+
+
+def user_can_disqualify_performance(user, performance, requested_source=None):
+    """
+    Validates backend authority to manually disqualify a Performance.
+    Returns (allowed: bool, resolved_role: str | None).
+    - System Admin and championship CD are permitted.
+    - Assigned Chief Judge on the matching panel is permitted (CHIEF_JUDGE).
+    - Assigned Evaluator / Evaluator 2 on the matching panel is permitted (EVALUATOR).
+    - All other roles (D Judge, Time Judge, Artistry Judge, District User, Venue Desk, Jury)
+      or officials from an unrelated panel/event are strictly denied.
+    """
+    if not user or not user.is_authenticated or not performance or not performance.event_entry:
+        return False, None
+
+    ee = performance.event_entry
+    championship = ee.registration.championship
+
+    if is_system_admin(user):
+        if requested_source == 'CHIEF_JUDGE':
+            return True, 'ADMIN (CHIEF_JUDGE)'
+        if requested_source == 'EVALUATOR':
+            return True, 'ADMIN (EVALUATOR)'
+        return True, RoleChoices.ADMIN
+
+    if ScopedRole.objects.filter(user=user, championship=championship, role=RoleChoices.CD).exists():
+        if requested_source == 'CHIEF_JUDGE':
+            return True, 'CD (CHIEF_JUDGE)'
+        if requested_source == 'EVALUATOR':
+            return True, 'CD (EVALUATOR)'
+        return True, RoleChoices.CD
+
+    panels = _matching_panels_for_performance(performance)
+    if not panels.exists():
+        return False, None
+
+    is_panel_chief = panels.filter(chief_judge=user).exists() or PanelSeatAssignment.objects.filter(
+        panel__in=panels, judge=user, is_active=True,
+        seat_name__in=['CHIEF', 'CHIEF_JUDGE', 'Chief Judge'],
+    ).exists()
+
+    is_panel_eval = panels.filter(Q(evaluator=user) | Q(evaluator_2=user)).exists() or PanelSeatAssignment.objects.filter(
+        panel__in=panels, judge=user, is_active=True,
+        seat_name__in=['EVALUATOR', 'EVALUATOR_1', 'EVALUATOR_2', 'Evaluator', 'Evaluator 1', 'Evaluator 2'],
+    ).exists()
+
+    if requested_source == 'CHIEF_JUDGE':
+        return (True, RoleChoices.CHIEF_JUDGE) if is_panel_chief else (False, None)
+    if requested_source == 'EVALUATOR':
+        return (True, RoleChoices.EVALUATOR) if is_panel_eval else (False, None)
+
+    if is_panel_chief:
+        return True, RoleChoices.CHIEF_JUDGE
+    if is_panel_eval:
+        return True, RoleChoices.EVALUATOR
+    return False, None
+
+
+def user_can_reinstate_performance(user, performance):
+    """
+    Strict backend authority for REMOVE DISQUALIFICATION / REINSTATE ATHLETE.
+    Does NOT automatically grant permission to every Evaluator or Chief Judge.
+    Only explicitly authorized governance roles (System Admin or championship CD,
+    or explicit REINSTATE permission holder) may reinstate.
+    Returns (allowed: bool, resolved_role: str | None).
+    """
+    if not user or not user.is_authenticated or not performance or not performance.event_entry:
+        return False, None
+
+    championship = performance.event_entry.registration.championship
+
+    if is_system_admin(user):
+        return True, RoleChoices.ADMIN
+
+    if ScopedRole.objects.filter(user=user, championship=championship, role=RoleChoices.CD).exists():
+        return True, RoleChoices.CD
+
+    if user.has_perm('scoring.can_reinstate_disqualification'):
+        return True, 'AUTHORIZED_REINSTATER'
+
+    return False, None
+
 def get_role_navigation_items(user, championship, current_url_name=''):
     """
     Central permission-aware menu definition:

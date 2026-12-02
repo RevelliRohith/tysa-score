@@ -504,15 +504,12 @@ def reconcile_music_timing(
 
     reconciled_tw_int = int(reconciled_tw)
 
-    # Check overtime & disqualification (190s threshold)
+    # Check overtime & disqualification (strictly > 190s, i.e. 191s+ triggers automatic DQ)
     is_disqualified = False
     disqualification_reason = ""
-    if reconciled_tw_int >= OVERTIME_DISQUALIFICATION_THRESHOLD:
+    if reconciled_tw_int > OVERTIME_DISQUALIFICATION_THRESHOLD:
         is_disqualified = True
-        disqualification_reason = (
-            f"Overtime exceeded permitted 10-second extension: performance duration was {reconciled_tw_int}s "
-            f"(>= {OVERTIME_DISQUALIFICATION_THRESHOLD}s cutoff)."
-        )
+        disqualification_reason = "Exceeded permitted performance time"
 
     tw_marks = calculate_tw_marks(reconciled_tw)
 
@@ -1242,7 +1239,12 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
                     pass
 
         # Deduplicate shared incidents between E1 and E2 (Page 17: Shared incidents are not charged twice)
-        inc_key = (inc.incident_type, inc.affected_item_numbers, inc.declared_code)
+        inc_key = (
+            inc.incident_type,
+            inc.affected_item_numbers,
+            inc.declared_code,
+            inc.evidence_notes if inc.incident_type == 'OTHER_RULE' else '',
+        )
         # Evaluator penalties apply automatically without requiring Chief Judge confirmation unless rejected
         if inc_key not in seen_incidents and inc.chief_decision != 'REJECTED':
             seen_incidents.add(inc_key)
@@ -1288,13 +1290,26 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
     # Required fixture verification:
     # Retained D = 63.0, Artistry = 16.0, Timing = 8.5 -> Before penalties = 87.5
     # With penalty of 2.0 -> Final = 85.5.
+    from scoring.models import DisqualificationRecord
+    from scoring.disqualification_service import serialize_dq_record
+
+    active_dq_obj = DisqualificationRecord.objects.filter(
+        performance=performance, is_active=True
+    ).order_by('-disqualified_at').first()
+    latest_dq_obj = active_dq_obj or DisqualificationRecord.objects.filter(
+        performance=performance
+    ).order_by('-disqualified_at').first()
+
+    is_perf_dq = (performance.status == PerformanceStatus.DISQUALIFIED) or bool(active_dq_obj)
     is_timing_dq = bool(reconciled_timing_data and reconciled_timing_data.get('is_disqualified', False))
     is_eval_dq = any(
         (inc.get('status') != 'REJECTED') and (str(inc.get('reason', '')).strip().upper() == 'DQ' or str(inc.get('reason', '')).strip().upper().startswith('DQ:'))
         for inc in evaluator_incidents
     )
 
-    if is_traditional:
+    if is_perf_dq:
+        final_composite = Decimal('0.000')
+    elif is_traditional:
         final_composite = max(Decimal('0.000'), retained_d_avg - evaluator_penalties)
     else:
         if is_timing_dq or is_eval_dq:
@@ -1307,13 +1322,19 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
 
     # Check completion readiness
     block_reasons = []
+    if is_perf_dq:
+        dq_msg_reason = (active_dq_obj.reason if active_dq_obj else performance.disqualification_reason) or 'Official Disqualification'
+        block_reasons.append(f"Competitor is DISQUALIFIED ({dq_msg_reason}). Provisional release is blocked.")
     if missing_seats:
         block_reasons.append(f"Missing required judge submissions: {', '.join(missing_seats)}")
 
     if reconciled_timing_data and reconciled_timing_data.get('tw_review_required', False):
         block_reasons.append(reconciled_timing_data.get('tw_review_reason', 'Time Window discrepancy review required.'))
 
-    can_release = (len(block_reasons) == 0 and not panel_result.get('is_incomplete', False))
+    can_release = (not is_perf_dq and len(block_reasons) == 0 and not panel_result.get('is_incomplete', False))
+
+    existing_calc = performance.calculation_data if isinstance(performance.calculation_data, dict) else {}
+    dq_serialized = serialize_dq_record(latest_dq_obj)
 
     audit_payload = {
         'calculation_rule_version': 'Yogasana Bharat COP 2025-26 India Amendments v1.5',
@@ -1333,9 +1354,14 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         'evaluator_incidents': evaluator_incidents,
         'invalid_item_sequences': list(invalid_item_sequences),
         'final_composite_score': str(final_composite),
+        'is_disqualified': is_perf_dq,
+        'disqualification': dq_serialized,
         'can_release': can_release,
         'block_reasons': block_reasons,
     }
+    for preserved_key in ('disqualification_audit', 'disqualification_history', 'reinstatement_history', 'reinstated', 'latest_reinstatement'):
+        if preserved_key in existing_calc:
+            audit_payload[preserved_key] = existing_calc[preserved_key]
 
     # Store calculation payload on performance
     serializable_payload = make_json_serializable(audit_payload)
@@ -1355,6 +1381,8 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
         'is_artistic_pair': is_artistic_pair,
         'is_rhythmic_pair': is_rhythmic_pair,
         'is_pair': is_artistic_pair or is_rhythmic_pair,
+        'is_disqualified': is_perf_dq,
+        'disqualification': dq_serialized,
         'confirmed_d_count': confirmed_d_count,
         'seat_status': seat_status,
         'missing_seats': missing_seats,
@@ -1476,17 +1504,25 @@ def calculate_event_division_standings(
     for item in sorted_performances:
         p = item['performance']
         if item['is_dq']:
+            active_dq = p.active_disqualification or p.latest_disqualification
             standings.append({
                 'performance': p,
                 'event_entry': p.event_entry,
                 'athlete': p.event_entry.registration.athlete,
                 'partner': p.event_entry.partner_athlete if p.event_entry.is_pair else None,
+                'event_name': p.event_entry.event_config.get_event_type_display() if p.event_entry.event_config else '',
+                'age_category_name': p.event_entry.age_category.name if p.event_entry.age_category else '',
+                'gender': p.event_entry.gender,
                 'score': Decimal('0.000'),
                 'rank': None,
                 'rank_label': "Disqualified (DQ)",
                 'medal': None,
                 'is_dq': True,
-                'dq_reason': p.disqualification_reason or "Technical Rule Disqualification",
+                'dq_reason': (active_dq.reason if active_dq else p.disqualification_reason) or "Technical Rule Disqualification",
+                'dq_source': active_dq.get_source_display() if active_dq else 'Official',
+                'dq_actor': active_dq.actor_name_snapshot if active_dq else '',
+                'dq_role': active_dq.actor_role_snapshot if active_dq else '',
+                'dq_at': active_dq.disqualified_at if active_dq else None,
                 'is_pair': p.event_entry.is_pair,
                 'district': p.event_entry.district
             })
@@ -1516,6 +1552,9 @@ def calculate_event_division_standings(
             'event_entry': p.event_entry,
             'athlete': p.event_entry.registration.athlete,
             'partner': p.event_entry.partner_athlete if p.event_entry.is_pair else None,
+            'event_name': p.event_entry.event_config.get_event_type_display() if p.event_entry.event_config else '',
+            'age_category_name': p.event_entry.age_category.name if p.event_entry.age_category else '',
+            'gender': p.event_entry.gender,
             'score': item['final_score'],
             'tie_break_score': item['tie_break_score'],
             'rank': current_rank,
@@ -1695,10 +1734,16 @@ def recalculate_performance_after_correction(performance) -> Dict[str, Any]:
     5. Updates division standings and rankings.
     6. Returns updated calculation audit payload.
     """
+    performance.refresh_from_db()
     res = calculate_performance_score(performance)
-    performance.provisional_score = res['provisional_total']
-    if performance.final_score is not None:
-        performance.final_score = res['final_total']
+    if performance.status == 'DISQUALIFIED' or res.get('is_disqualified'):
+        performance.status = 'DISQUALIFIED'
+        performance.final_score = Decimal('0.000')
+        performance.rank = None
+    else:
+        performance.provisional_score = res['provisional_total']
+        if performance.final_score is not None:
+            performance.final_score = res['final_total']
     performance.save()
 
     return res
@@ -1920,3 +1965,11 @@ def calculate_cop_evaluator_penalty(
         return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
 
     return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+
+from .disqualification_service import (  # noqa: E402,F401
+    apply_disqualification,
+    reinstate_disqualification,
+    evaluate_automatic_time_disqualification,
+    serialize_dq_record,
+)

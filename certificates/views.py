@@ -312,6 +312,8 @@ def certificate_generate(request):
                                         continue
 
                                     for item in standings:
+                                        if item.get('is_dq'):
+                                            continue
                                         entry = item['event_entry']
                                         rank_label = item['rank_label']
                                         full_event_title = f"{item['event_name']} — {item['age_category_name']} ({item['gender']})"

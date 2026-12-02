@@ -411,10 +411,10 @@
             <!-- Submit & Lock Button -->
             <div class="flex items-center space-x-2">
                 <button type="button" onclick="submitFinalSheet()"
-                        {% if sub.is_locked %}disabled{% endif %}
+                        {% if sub.is_locked or perf.status == 'DISQUALIFIED' %}disabled{% endif %}
                         class="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center space-x-1.5 shadow-lg transition cursor-pointer disabled:opacity-50">
                     <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                    <span>Submit & Lock</span>
+                    <span>{% if perf.status == 'DISQUALIFIED' %}DISQUALIFIED{% else %}Submit & Lock{% endif %}</span>
                 </button>
             </div>
         </div>
@@ -722,7 +722,12 @@ function calculateCOP() {
     }
 
     const otSecs = Math.max(0, d - 180);
-    const otDed = otSecs * 0.5;
+    const isDisqualified = (d > 190);
+    const otDed = isDisqualified ? 0.0 : (otSecs * 0.5);
+    if (isDisqualified) {
+        twMarks = 0.0;
+        bracketText = "DISQUALIFIED (>190s: Exceeded permitted performance time)";
+    }
 
     let completedCount = 0;
     let validCount = 0;
@@ -731,7 +736,7 @@ function calculateCOP() {
         if (asanas[i].isValid) validCount++;
     }
     const taMarks = Math.min(5.0, validCount * 0.5);
-    const totalScore = Math.max(0.0, twMarks + taMarks - otDed);
+    const totalScore = isDisqualified ? 0.0 : Math.max(0.0, twMarks + taMarks - otDed);
 
     return {
         rawTw,
@@ -740,6 +745,7 @@ function calculateCOP() {
         bracketText,
         otSecs,
         otDed,
+        isDisqualified,
         completedCount,
         validCount,
         taMarks,
@@ -763,7 +769,9 @@ function recalculateAndRender() {
     if (twBrkBottom) twBrkBottom.textContent = res.bracketText;
 
     const otMarksBottom = document.getElementById('ot_marks_bottom');
-    if (otMarksBottom) otMarksBottom.textContent = res.otDed > 0 ? ("-" + res.otDed.toFixed(2)) : "-0.00";
+    if (otMarksBottom) {
+        otMarksBottom.textContent = res.isDisqualified ? "DISQUALIFIED" : (res.otDed > 0 ? ("-" + res.otDed.toFixed(2)) : "-0.00");
+    }
     const otSecBottom = document.getElementById('ot_sec_bottom');
     if (otSecBottom) otSecBottom.textContent = res.otSecs + "s extra";
 
@@ -847,12 +855,22 @@ function performSave(action, isFinal) {
         },
         body: fd
     })
-    .then(r => {
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        return r.json();
+    .then(async r => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            throw new Error(data.message || ('HTTP ' + r.status));
+        }
+        return data;
     })
     .then(data => {
         if (data.status === 'success') {
+            if (data.auto_disqualified) {
+                setSaveIndicator('error', 'AUTO-DISQUALIFIED (>190s)');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 450);
+                return;
+            }
             setSaveIndicator('saved', isFinal ? 'Locked & Submitted' : 'All Changes Saved');
             if (isFinal) {
                 setTimeout(() => {
@@ -860,7 +878,7 @@ function performSave(action, isFinal) {
                 }, 600);
             }
         } else {
-            setSaveIndicator('error', 'Save Failed');
+            setSaveIndicator('error', data.message || 'Save Failed');
         }
     })
     .catch(err => {

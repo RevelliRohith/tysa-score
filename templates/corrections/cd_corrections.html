@@ -186,6 +186,7 @@
     {% endif %}
 
     {% if selected_perf %}
+    {% include 'scoring/disqualification_banner.html' with banner_perf=selected_perf %}
     <!-- COMPLETE ATHLETE DOSSIER CARD -->
     <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-6">
         <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 pb-6 border-b border-slate-100">
@@ -211,8 +212,13 @@
                         <span class="px-2.5 py-0.5 rounded-lg bg-teal-800 text-white font-mono font-black text-xs">
                             Chest #{{ selected_perf.chest_number|default:selected_perf.event_entry.chest_number }}
                         </span>
-                        <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold {% if selected_perf.status == 'CD_FINALIZED' %}bg-emerald-100 text-emerald-800 border border-emerald-200{% elif selected_perf.status == 'PROVISIONAL_RELEASED' %}bg-sky-100 text-sky-800 border border-sky-200{% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
-                            {{ selected_perf.get_status_display }}
+                        <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold
+                            {% if selected_perf.status == 'DISQUALIFIED' %}bg-rose-700 text-white border border-rose-900
+                            {% elif selected_perf.is_reinstated %}bg-indigo-100 text-indigo-900 border border-indigo-300
+                            {% elif selected_perf.status == 'CD_FINALIZED' %}bg-emerald-100 text-emerald-800 border border-emerald-200
+                            {% elif selected_perf.status == 'PROVISIONAL_RELEASED' %}bg-sky-100 text-sky-800 border border-sky-200
+                            {% else %}bg-amber-100 text-amber-800 border border-amber-200{% endif %}">
+                            {% if selected_perf.status == 'DISQUALIFIED' %}DISQUALIFIED{% elif selected_perf.is_reinstated %}REINSTATED{% else %}{{ selected_perf.get_status_display }}{% endif %}
                         </span>
                     </div>
                     {% if selected_perf.event_entry.is_pair and selected_perf.event_entry.partner_athlete %}
@@ -255,7 +261,25 @@
                     <span class="text-[10px] text-slate-400 block">Provisional: {{ selected_perf.provisional_score|floatformat:3|default:"0.000" }}</span>
                 </div>
 
-                {% if can_unlock %}
+                {% if can_reinstate and selected_perf.status == 'DISQUALIFIED' %}
+                <button type="button"
+                        id="cdReinstateBtn"
+                        onclick="openReinstateModal({
+                            performanceId: {{ selected_perf.id }},
+                            athleteName: '{{ selected_perf.event_entry.display_names|escapejs }}',
+                            chestNumber: '{{ selected_perf.chest_number|escapejs }}',
+                            eventName: '{{ selected_perf.event_entry.event_config.get_event_type_display|escapejs }}',
+                            ageCategory: '{{ selected_perf.event_entry.age_category.name|escapejs }}',
+                            roundName: '{{ selected_perf.get_round_type_display|escapejs }}',
+                            originalReason: '{% if active_dq %}{{ active_dq.reason|escapejs }}{% elif latest_dq %}{{ latest_dq.reason|escapejs }}{% else %}{{ selected_perf.disqualification_reason|escapejs }}{% endif %}'
+                        })"
+                        class="px-4 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-black shadow-xs transition flex items-center space-x-1.5 cursor-pointer">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    <span>REMOVE DISQUALIFICATION / REINSTATE ATHLETE</span>
+                </button>
+                {% endif %}
+
+                {% if can_unlock and selected_perf.status != 'DISQUALIFIED' %}
                 <form method="POST">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="cd_finalise">
@@ -455,6 +479,43 @@
             </div>
             {% endif %}
 
+            {% if dq_records %}
+            <!-- Immutable Disqualification & Reinstatement Audit History -->
+            <div class="bg-white rounded-2xl border border-rose-200/90 p-6 shadow-xs space-y-3">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <h3 class="text-xs font-extrabold uppercase text-rose-900 tracking-wider flex items-center space-x-1.5">
+                        <i data-lucide="ban" class="w-4 h-4 text-rose-700"></i>
+                        <span>Disqualification &amp; Reinstatement Audit History</span>
+                    </h3>
+                    <span class="text-[11px] font-bold text-slate-500">{{ dq_records|length }} record(s)</span>
+                </div>
+                <div class="space-y-2.5 max-h-96 overflow-y-auto pr-1">
+                    {% for dq in dq_records %}
+                    <div class="p-3 rounded-xl border text-xs space-y-1.5 {% if dq.is_active %}bg-rose-50 border-rose-300{% else %}bg-indigo-50/70 border-indigo-200{% endif %}">
+                        <div class="flex items-center justify-between">
+                            <span class="font-bold text-slate-900">{{ dq.get_source_display }}</span>
+                            <span class="px-2 py-0.5 rounded text-[10px] font-black uppercase {% if dq.is_active %}bg-rose-700 text-white{% else %}bg-indigo-700 text-white{% endif %}">
+                                {% if dq.is_active %}DISQUALIFIED{% else %}REINSTATED{% endif %}
+                            </span>
+                        </div>
+                        <p class="text-slate-800 font-semibold">DQ Reason: "{{ dq.reason }}"</p>
+                        <div class="text-[10px] text-slate-600 font-mono">
+                            By: <strong>{{ dq.actor_name_snapshot }}</strong> ({{ dq.actor_role_snapshot }}) on {{ dq.disqualified_at|date:"d M Y H:i:s" }}
+                        </div>
+                        {% if dq.status == 'REINSTATED' %}
+                        <div class="pt-1.5 border-t border-indigo-200 text-[11px] text-indigo-950">
+                            <strong>Reinstatement Reason:</strong> "{{ dq.reinstatement_reason }}"
+                            <div class="text-[10px] text-indigo-700 font-mono">
+                                Reinstated by: <strong>{{ dq.reinstated_by_name_snapshot }}</strong> ({{ dq.reinstated_by_role_snapshot }}) on {{ dq.reinstated_at|date:"d M Y H:i:s" }}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
             <!-- Immutable Correction Audit History for this Performer -->
             {% if correction_history %}
             <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-3">
@@ -506,4 +567,5 @@
     {% endif %}
 
 </div>
+{% include 'scoring/disqualification_modals.html' %}
 {% endblock %}

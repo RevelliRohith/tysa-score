@@ -115,7 +115,15 @@
                         <span class="text-2xl font-black text-slate-900 font-mono tracking-tight leading-none">#{{ s.entry.chest_number }}</span>
                     </div>
                     <div>
-                        {% if s.item.is_locked %}
+                        {% if s.performance.status == 'DISQUALIFIED' %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-700 text-white">
+                            DISQUALIFIED
+                        </span>
+                        {% elif s.performance.is_reinstated %}
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-indigo-100 text-indigo-800 border border-indigo-300">
+                            REINSTATED
+                        </span>
+                        {% elif s.item.is_locked %}
                         <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
                             <i data-lucide="lock" class="w-2.5 h-2.5 mr-0.5"></i> Locked
                         </span>
@@ -126,6 +134,8 @@
                         {% endif %}
                     </div>
                 </div>
+
+                {% include 'scoring/disqualification_banner.html' with banner_perf=s.performance %}
 
                 <!-- Actual Asana Reference Image & Details -->
                 <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex items-center space-x-3">
@@ -177,7 +187,7 @@
                             <button type="button" 
                                     onclick="TYSAQuarterInput.step(document.getElementById('posture_{{ s.entry.id }}'), -0.25, 0, 6, function() { calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }}); })"
                                     class="w-7 h-7 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded font-black text-sm text-slate-700 shadow-2xs select-none disabled:opacity-40"
-                                    {% if is_locked or s.item.is_locked %}disabled{% endif %}
+                                    {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}
                                     title="Decrease posture score by 0.25">
                                 −
                             </button>
@@ -186,11 +196,11 @@
                                 placeholder="Enter score"
                                 oninput="calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }})"
                                 class="w-24 text-center px-1 py-1 border border-slate-300 rounded-lg font-mono font-black text-xs outline-none focus:border-teal-700 bg-white disabled:bg-slate-100 disabled:text-slate-500 placeholder:text-slate-400 placeholder:font-normal"
-                                {% if is_locked or s.item.is_locked %}disabled{% endif %}>
+                                {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}>
                             <button type="button" 
                                     onclick="TYSAQuarterInput.step(document.getElementById('posture_{{ s.entry.id }}'), 0.25, 0, 6, function() { calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }}); })"
                                     class="w-7 h-7 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded font-black text-sm text-slate-700 shadow-2xs select-none disabled:opacity-40"
-                                    {% if is_locked or s.item.is_locked %}disabled{% endif %}
+                                    {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}
                                     title="Increase posture score by 0.25">
                                 +
                             </button>
@@ -206,7 +216,7 @@
                             <button type="button" 
                                     onclick="TYSAQuarterInput.step(document.getElementById('stability_{{ s.entry.id }}'), -0.25, 0, 2, function() { calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }}); })"
                                     class="w-7 h-7 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded font-black text-sm text-slate-700 shadow-2xs select-none disabled:opacity-40"
-                                    {% if is_locked or s.item.is_locked %}disabled{% endif %}
+                                    {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}
                                     title="Decrease stability score by 0.25">
                                 −
                             </button>
@@ -215,11 +225,11 @@
                                 placeholder="Enter score"
                                 oninput="calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }})"
                                 class="w-24 text-center px-1 py-1 border border-slate-300 rounded-lg font-mono font-black text-xs outline-none focus:border-teal-700 bg-white disabled:bg-slate-100 disabled:text-slate-500 placeholder:text-slate-400 placeholder:font-normal"
-                                {% if is_locked or s.item.is_locked %}disabled{% endif %}>
+                                {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}>
                             <button type="button" 
                                     onclick="TYSAQuarterInput.step(document.getElementById('stability_{{ s.entry.id }}'), 0.25, 0, 2, function() { calculateTotal('{{ s.entry.id }}', {{ s.is_invalid|yesno:'true,false' }}); })"
                                     class="w-7 h-7 flex items-center justify-center bg-white hover:bg-slate-100 active:bg-slate-200 border border-slate-300 rounded font-black text-sm text-slate-700 shadow-2xs select-none disabled:opacity-40"
-                                    {% if is_locked or s.item.is_locked %}disabled{% endif %}
+                                    {% if is_locked or s.item.is_locked or s.performance.status == 'DISQUALIFIED' %}disabled{% endif %}
                                     title="Increase stability score by 0.25">
                                 +
                             </button>
