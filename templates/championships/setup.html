@@ -481,56 +481,61 @@
                             </label>
                         </div>
 
-                        <!-- Divisions & Rounds (Asanas counts removed per user requirement) -->
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
-                            <!-- Gender Divisions -->
-                            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
-                                <label class="block font-bold text-slate-800 mb-2">Gender Divisions</label>
-                                <div class="flex items-center space-x-4">
-                                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
-                                        <input type="checkbox" name="allow_male" {% if ev.allow_male %}checked{% endif %} class="rounded text-teal-600">
-                                        <span class="font-semibold text-slate-700">Male Division</span>
-                                    </label>
-                                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
-                                        <input type="checkbox" name="allow_female" {% if ev.allow_female %}checked{% endif %} class="rounded text-teal-600">
-                                        <span class="font-semibold text-slate-700">Female Division</span>
-                                    </label>
-                                </div>
-                                <p class="text-[10px] text-slate-400 mt-1.5">Strictly separate (no mixed pairs per sporting rules).</p>
+                        <!-- Gender Divisions -->
+                        <div class="bg-white p-3.5 rounded-xl border border-slate-200 text-xs">
+                            <label class="block font-bold text-slate-800 mb-2">Gender Divisions</label>
+                            <div class="flex items-center space-x-4">
+                                <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                                    <input type="checkbox" name="allow_male" {% if ev.allow_male %}checked{% endif %} class="rounded text-teal-600">
+                                    <span class="font-semibold text-slate-700">Male Division</span>
+                                </label>
+                                <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                                    <input type="checkbox" name="allow_female" {% if ev.allow_female %}checked{% endif %} class="rounded text-teal-600">
+                                    <span class="font-semibold text-slate-700">Female Division</span>
+                                </label>
                             </div>
-
-                            <!-- Competition Rounds -->
-                            <div class="bg-white p-3.5 rounded-xl border border-slate-200">
-                                <label class="block font-bold text-slate-800 mb-2">Competition Rounds</label>
-                                <div class="flex flex-wrap items-center gap-3">
-                                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
-                                        <input type="checkbox" name="has_preliminary" {% if ev.has_preliminary %}checked{% endif %} class="rounded text-teal-600">
-                                        <span class="font-semibold text-slate-700">Preliminary Round</span>
-                                    </label>
-                                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
-                                        <input type="checkbox" name="has_semi_final" {% if ev.has_semi_final %}checked{% endif %} class="rounded text-teal-600">
-                                        <span class="font-semibold text-slate-700">Semi-Final Round</span>
-                                    </label>
-                                    <label class="inline-flex items-center space-x-1.5 cursor-pointer">
-                                        <input type="checkbox" name="has_final" {% if ev.has_final %}checked{% endif %} class="rounded text-teal-600">
-                                        <span class="font-semibold text-slate-700">Final Round</span>
-                                    </label>
-                                </div>
-                                <p class="text-[10px] text-slate-400 mt-1.5">Rounds conducted for this event format.</p>
-                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1.5">Strictly separate (no mixed pairs per sporting rules).</p>
                         </div>
 
-                        <!-- Applicable Age Categories -->
+                        <!-- Applicable Age Categories & Competition Rounds -->
                         <div>
-                            <label class="block text-xs font-bold text-slate-700 mb-1.5">Applicable Age Categories for this Event</label>
-                            <div class="flex flex-wrap gap-2">
-                                {% for cat in all_categories %}
-                                <label class="inline-flex items-center space-x-1.5 px-3 py-1 bg-white border border-slate-200 rounded-xl text-xs cursor-pointer hover:border-teal-400 transition">
-                                    <input type="checkbox" name="age_categories" value="{{ cat.id }}" 
-                                           {% if cat in ev.age_categories.all %}checked{% endif %} class="rounded text-teal-600">
-                                    <span class="font-semibold text-slate-800">{{ cat.name }}</span>
-                                    <span class="text-[10px] text-slate-400">({{ cat.min_age }}–{{ cat.max_age }})</span>
-                                </label>
+                            <label class="block text-xs font-bold text-slate-700 mb-2">Applicable Age Categories &amp; Competition Rounds for this Event</label>
+                            <div class="space-y-2">
+                                {% for row in ev.category_rows %}
+                                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs hover:border-teal-300 transition">
+                                    <label class="inline-flex items-center space-x-2 cursor-pointer">
+                                        <input type="checkbox" name="age_categories" value="{{ row.cat.id }}"
+                                               {% if row.is_selected %}checked{% endif %}
+                                               onchange="const r = this.closest('div').querySelector('.cat-rounds'); r.classList.toggle('opacity-40', !this.checked); r.querySelectorAll('input').forEach(i => i.disabled = !this.checked);"
+                                               class="rounded text-teal-600">
+                                        <span class="font-bold text-slate-800">{{ row.cat.name }}</span>
+                                        <span class="text-[10px] text-slate-400">({{ row.cat.min_age }}–{{ row.cat.max_age }})</span>
+                                    </label>
+
+                                    <div class="cat-rounds flex flex-wrap items-center gap-3 {% if not row.is_selected %}opacity-40{% endif %}">
+                                        <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                                            <input type="checkbox" name="cat_{{ row.cat.id }}_preliminary"
+                                                   {% if row.has_preliminary %}checked{% endif %}
+                                                   {% if not row.is_selected %}disabled{% endif %}
+                                                   class="rounded text-teal-600">
+                                            <span class="font-semibold text-slate-700">Preliminary</span>
+                                        </label>
+                                        <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                                            <input type="checkbox" name="cat_{{ row.cat.id }}_semi_final"
+                                                   {% if row.has_semi_final %}checked{% endif %}
+                                                   {% if not row.is_selected %}disabled{% endif %}
+                                                   class="rounded text-teal-600">
+                                            <span class="font-semibold text-slate-700">Semi-Final</span>
+                                        </label>
+                                        <label class="inline-flex items-center space-x-1.5 cursor-pointer">
+                                            <input type="checkbox" name="cat_{{ row.cat.id }}_final"
+                                                   {% if row.has_final %}checked{% endif %}
+                                                   {% if not row.is_selected %}disabled{% endif %}
+                                                   class="rounded text-teal-600">
+                                            <span class="font-semibold text-slate-700">Final</span>
+                                        </label>
+                                    </div>
+                                </div>
                                 {% endfor %}
                             </div>
                         </div>
@@ -1022,5 +1027,36 @@
     </div>
 
 </div>
+
+{% if messages %}
+<div id="setupToastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+    {% for message in messages %}
+    <div class="setup-toast flex items-center space-x-2.5 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold transform translate-y-4 opacity-0 transition-all duration-300 pointer-events-auto
+        {% if message.tags == 'error' %}bg-red-600 text-white border-red-700{% elif message.tags == 'warning' %}bg-amber-500 text-white border-amber-600{% else %}bg-emerald-600 text-white border-emerald-700{% endif %}">
+        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            {% if message.tags == 'error' %}
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+            {% else %}
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+            {% endif %}
+        </svg>
+        <span>{{ message }}</span>
+    </div>
+    {% endfor %}
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.setup-toast').forEach((toast, idx) => {
+        setTimeout(() => {
+            toast.classList.remove('translate-y-4', 'opacity-0');
+        }, 50 + idx * 100);
+        setTimeout(() => {
+            toast.classList.add('translate-y-4', 'opacity-0');
+            setTimeout(() => toast.remove(), 300);
+        }, 4000 + idx * 100);
+    });
+});
+</script>
+{% endif %}
 {% endblock %}
 

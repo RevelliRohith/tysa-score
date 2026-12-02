@@ -16,7 +16,7 @@
     .print-only { display: none; }
 </style>
 
-<div class="min-h-screen bg-slate-50 text-slate-800 -m-6 sm:-m-8 p-6 lg:p-8 space-y-6">
+<div class="text-slate-800 space-y-6 space-y-6">
 
     <!-- Official Header for Print -->
     <div class="print-only mb-6">
@@ -26,32 +26,23 @@
         </div>
     </div>
 
-    <!-- Breadcrumb & Header Section -->
+    <!-- Hero Banner matching Dashboard -->
     <div class="max-w-7xl mx-auto">
-        <div class="flex items-center space-x-2 text-xs font-semibold text-slate-500 mb-1">
-            <a href="{% url 'admin_dashboard' %}" class="hover:text-teal-700 transition flex items-center space-x-1">
-                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-                <span>Dashboard</span>
-            </a>
-            <span>/</span>
-            <span class="text-slate-500">Athletes</span>
-            <span>/</span>
-            <span class="text-slate-800 font-bold">Registered Athletes Directory</span>
-        </div>
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div class="bg-gradient-to-r from-white via-white/95 to-teal-50/50 rounded-3xl p-7 border border-slate-200/80 shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
-                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Registered Athletes Directory</h1>
-                <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                <span class="text-[10px] font-black uppercase text-teal-700 tracking-wider block">ATHLETES • DIRECTORY & CREDENTIALS</span>
+                <h1 class="text-3xl font-black text-slate-900 tracking-tight mt-1">Registered Athletes Directory</h1>
+                <p class="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
                     Central database of all registered yogasana athletes across Telangana with permanent IDs, documents, and credentials.
                 </p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button onclick="window.print()" class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button onclick="window.print()" class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-xs transition flex items-center space-x-1.5">
                     <i data-lucide="printer" class="w-4 h-4 text-slate-600"></i>
                     <span>Print Directory</span>
                 </button>
                 <a href="?export=excel&q={{ q }}&district={{ district_filter }}&gender={{ gender_filter }}&id_status={{ print_status }}&age_group={{ age_filter }}" 
-                   class="px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
+                   class="px-3.5 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl shadow-xs transition flex items-center space-x-1.5">
                     <i data-lucide="sheet" class="w-4 h-4 text-emerald-600"></i>
                     <span>Export Excel (.xlsx)</span>
                 </a>
@@ -61,7 +52,7 @@
                     <span>Bulk Print ID Cards</span>
                 </a>
                 <a href="{% url 'athlete_entries_list' %}" 
-                   class="px-3.5 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
+                   class="px-3.5 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl shadow-xs transition flex items-center space-x-1.5">
                     <i data-lucide="list-checks" class="w-4 h-4 text-indigo-600"></i>
                     <span>Event Entries Roll</span>
                 </a>
@@ -77,7 +68,7 @@
     <!-- Summary KPI Cards -->
     <div class="max-w-7xl mx-auto grid grid-cols-2 lg:grid-cols-4 gap-4 no-print">
         <!-- Total Athletes -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-700 shrink-0">
                 <i data-lucide="users" class="w-6 h-6"></i>
             </div>
@@ -89,7 +80,7 @@
         </div>
 
         <!-- Gender Ratio -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-700 shrink-0">
                 <i data-lucide="scale" class="w-6 h-6"></i>
             </div>
@@ -105,7 +96,7 @@
         </div>
 
         <!-- Districts Covered -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
                 <i data-lucide="map-pin" class="w-6 h-6"></i>
             </div>
@@ -117,7 +108,7 @@
         </div>
 
         <!-- ID Cards Printed -->
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-xs flex items-center space-x-4">
             <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
                 <i data-lucide="badge-check" class="w-6 h-6"></i>
             </div>
@@ -141,7 +132,7 @@
     </div>
 
     <!-- Filter Card -->
-    <div class="max-w-7xl mx-auto bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4 no-print">
+    <div class="max-w-7xl mx-auto bg-white rounded-3xl border border-slate-200 p-5 shadow-xs space-y-4 no-print">
         <form method="GET" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
             <!-- Search Input -->
             <div class="lg:col-span-2">
@@ -212,7 +203,7 @@
     </div>
 
     <!-- Athletes Table Card -->
-    <div class="max-w-7xl mx-auto bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+    <div class="max-w-7xl mx-auto bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
                 <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">
@@ -403,7 +394,7 @@
 
                     <!-- Details Modal for this Athlete -->
                     <div id="modal-ath-{{ ath.id }}" class="athlete-modal fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div class="bg-white rounded-2xl max-w-2xl w-full border border-slate-200 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+                        <div class="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl p-6 space-y-5 max-h-[90vh] overflow-y-auto">
                             <!-- Modal Header -->
                             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                                 <div class="flex items-center space-x-3">

@@ -6,7 +6,7 @@
 {% block content %}
 <div class="max-w-7xl mx-auto space-y-6 py-2">
     <!-- Top Metadata Card -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="space-y-1">
             <div class="flex items-center space-x-3">
                 <a href="{% url 'judge_portal' %}#panels" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
@@ -21,96 +21,23 @@
             <p class="text-xs text-slate-500">Call athletes, persist operational attendance, push authorized batches to judges, and publish official scores.</p>
         </div>
 
-                <div class="flex items-center space-x-2 shrink-0">
-            {% if is_cd_or_admin %}
-            <span class="px-3 py-1.5 text-xs font-bold bg-purple-50 border border-purple-200 text-purple-800 rounded-xl">
-                Competition Director (All-Event View)
-            </span>
-            {% endif %}
-            <div class="px-3 py-2 text-xs font-black bg-teal-50 border border-teal-200 text-teal-800 rounded-xl shadow-2xs flex items-center gap-1.5">
-                <i data-lucide="layers" class="w-4 h-4 text-teal-600"></i>
-                <span>Assigned Desk: {{ current_panel.stage_name }}</span>
-            </div>
-        </div>
-    </div>
-
-    {% if is_cd_or_admin %}
-    <!-- COMPETITION DIRECTOR EXCLUSIVE: CROSS-EVENT & PANEL STAGE INSPECTION FILTERS -->
-    <div class="bg-white rounded-2xl border-2 border-purple-200 p-4 shadow-xs space-y-2">
-        <div class="flex items-center justify-between">
-            <span class="text-xs font-black uppercase text-purple-900 tracking-wider flex items-center space-x-1.5">
-                <i data-lucide="filter" class="w-4 h-4 text-purple-700"></i>
-                <span>Competition Director: Cross-Event Stage Manager View Filter</span>
-            </span>
-            <span class="text-[11px] text-purple-700 font-bold">Inspect Any Event Arena</span>
-        </div>
-        <form method="GET" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
-            <!-- Event Filter -->
-            <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Event</label>
-                <select name="event_id" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-purple-600 text-xs">
-                    <option value="">All Events</option>
-                    {% for ev in all_events %}
-                    <option value="{{ ev.id }}" {% if selected_event_id == ev.id|stringformat:"s" %}selected{% endif %}>
-                        {{ ev.get_event_type_display }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Gender Filter -->
-            <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Gender</label>
-                <select name="gender" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-purple-600 text-xs">
-                    <option value="">All Genders</option>
-                    <option value="M" {% if selected_gender == 'M' %}selected{% endif %}>Male / Boys</option>
-                    <option value="F" {% if selected_gender == 'F' %}selected{% endif %}>Female / Girls</option>
-                </select>
-            </div>
-
-            <!-- Age Category Filter -->
-            <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Age Category</label>
-                <select name="category_id" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-purple-600 text-xs">
-                    <option value="">All Categories</option>
-                    {% for cat in all_categories %}
-                    <option value="{{ cat.id }}" {% if selected_category_id == cat.id|stringformat:"s" %}selected{% endif %}>
-                        {{ cat.name }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Round Filter -->
-            <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Round</label>
-                <select name="round_type" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-purple-600 text-xs">
-                    <option value="">All Rounds</option>
-                    {% for r_code, r_name in round_types %}
-                    <option value="{{ r_code }}" {% if selected_round == r_code %}selected{% endif %}>
-                        {{ r_name }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
-
-            <!-- Select Panel / Arena directly -->
-            <div>
-                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Arena / Panel</label>
-                <select name="panel_id" onchange="this.form.submit()" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800 outline-none focus:border-purple-600 text-xs">
-                    {% for pan in panels %}
-                    <option value="{{ pan.id }}" {% if current_panel.id == pan.id %}selected{% endif %}>
-                        {{ pan.stage_name }}
-                    </option>
-                    {% endfor %}
-                </select>
-            </div>
+        {% if panels.count > 1 %}
+        <form method="GET" class="flex items-center space-x-2 shrink-0">
+            <span class="text-xs font-bold text-slate-500 shrink-0">Switch Panel:</span>
+            <select name="panel_id" onchange="this.form.submit()" class="px-3 py-2 text-xs font-bold bg-white border border-slate-300 rounded-xl outline-none shadow-xs focus:border-teal-600">
+                {% for p in panels %}
+                <option value="{{ p.id }}" {% if current_panel.id == p.id %}selected{% endif %}>
+                    {{ p.stage_name }} • {{ p.event_config.get_event_type_display }} ({{ p.gender }}) [{{ p.round_type }}]
+                    {% if p.stage_manager == request.user %} ★ (Your Desk){% endif %}
+                </option>
+                {% endfor %}
+            </select>
         </form>
+        {% endif %}
     </div>
-    {% endif %}
 
     <!-- Metadata Chips -->
-    <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+    <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs bg-slate-50 p-4 rounded-3xl border border-slate-200/80">
         <div>
             <span class="text-slate-400 block font-medium">Championship</span>
             <span class="font-bold text-slate-900 truncate block">{{ championship.name|default:"Telangana State Championship" }}</span>
@@ -142,7 +69,7 @@
         
         <!-- Left Column: Master Roll & Batch Push Controls (7 cols) -->
         <div class="lg:col-span-7 space-y-6">
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div>
                         <h2 class="text-base font-bold text-slate-900">Finalized Master Roll (Saved Order)</h2>
@@ -168,7 +95,7 @@
                                     <th class="py-3 px-3 w-10 text-center">Select</th>
                                     <th class="py-3 px-3 w-12 text-center">Order</th>
                                     <th class="py-3 px-3">Chest #</th>
-                                    <th class="py-3 px-4">{% if current_panel.event_config.event_type == 'ARTISTIC_PAIR' or current_panel.event_config.event_type == 'RHYTHMIC_PAIR' %}Pair Team Members (P1 & P2){% else %}Athlete Name{% endif %}</th>
+                                    <th class="py-3 px-4">Athlete / Pair</th>
                                     <th class="py-3 px-3">District</th>
                                     <th class="py-3 px-3 text-center">Call Status</th>
                                     <th class="py-3 px-3 text-right">Operational Actions</th>
@@ -191,43 +118,16 @@
                                         {{ entry.event_entry.chest_number|default:"—" }}
                                     </td>
                                     <td class="py-3 px-4">
-                                        {% if entry.event_entry.is_pair or entry.event_entry.partner_athlete %}
-                                        <div class="space-y-1.5 py-1">
-                                            <div class="flex items-center space-x-2">
-                                                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-100 text-teal-800 font-black text-[10px] shrink-0">P1</span>
-                                                <div>
-                                                    <span class="font-bold text-slate-900 text-xs">{{ entry.event_entry.registration.athlete.full_name }}</span>
-                                                    <span class="text-[10px] text-slate-400 font-mono ml-1.5">({{ entry.event_entry.registration.athlete.public_athlete_id }})</span>
-                                                </div>
-                                            </div>
-                                            <div class="flex items-center space-x-2">
-                                                <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-purple-100 text-purple-800 font-black text-[10px] shrink-0">P2</span>
-                                                <div>
-                                                    <span class="font-bold text-slate-900 text-xs">{{ entry.event_entry.partner_athlete.full_name }}</span>
-                                                    <span class="text-[10px] text-slate-400 font-mono ml-1.5">({{ entry.event_entry.partner_athlete.public_athlete_id }})</span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                        {% else %}
-                                        <div class="font-bold text-slate-900 text-xs">
+                                        <div class="font-bold text-slate-900">
                                             {{ entry.event_entry.registration.athlete.full_name }}
+                                            {% if entry.event_entry.partner_athlete %}
+                                            <span class="text-slate-500 font-normal">& {{ entry.event_entry.partner_athlete.full_name }}</span>
+                                            {% endif %}
                                         </div>
-                                        <span class="text-[10px] text-slate-400 font-mono">{{ entry.event_entry.registration.athlete.public_athlete_id }}</span>
-                                        {% endif %}
+                                        <span class="text-[10px] text-slate-400 font-mono">{{ entry.event_entry.registration.athlete.permanent_id }}</span>
                                     </td>
                                     <td class="py-3 px-3 text-slate-600 font-medium">
-                                        {% if entry.event_entry.is_pair and entry.event_entry.partner_athlete %}
-                                            {% if entry.event_entry.registration.athlete.district == entry.event_entry.partner_athlete.district %}
-                                                <span class="font-semibold text-slate-800">{{ entry.event_entry.registration.athlete.district }}</span>
-                                            {% else %}
-                                                <div class="space-y-0.5 text-[11px]">
-                                                    <div><span class="text-slate-400 text-[10px]">P1:</span> {{ entry.event_entry.registration.athlete.district }}</div>
-                                                    <div><span class="text-slate-400 text-[10px]">P2:</span> {{ entry.event_entry.partner_athlete.district }}</div>
-                                                </div>
-                                            {% endif %}
-                                        {% else %}
-                                            {{ entry.event_entry.registration.athlete.district }}
-                                        {% endif %}
+                                        {{ entry.event_entry.registration.athlete.district }}
                                     </td>
                                     <td class="py-3 px-3 text-center">
                                         {% if entry.attendance_status == 'PRESENT' %}
@@ -300,32 +200,10 @@
 
                     <!-- Push to All Assigned Judges CTA -->
                     <div class="pt-4 space-y-2">
-                        {% if not can_push_next %}
-                        <div class="p-3 bg-amber-50 border border-amber-300 rounded-xl flex items-center space-x-2 text-xs text-amber-900">
-                            <i data-lucide="lock" class="w-4 h-4 text-amber-700 shrink-0"></i>
-                            <span>
-                                <strong>Stage Locked:</strong>
-                                {% if is_held %}
-                                Current performance is ON HOLD by Stage Manager. Resume or resolve before pushing next athlete.
-                                {% elif is_stopped %}
-                                Current performance has been STOPPED by Stage Manager. Technical decision / re-attempt authorization pending.
-                                {% elif repush_authorized %}
-                                A New Attempt is AUTHORIZED for Chest #{{ active_perf.chest_number }}. You must push Attempt #{{ active_perf.attempt_number|add:1 }} before any next athlete.
-                                {% else %}
-                                Chief Judge has not yet finalized and released provisional scores for current athlete(s).
-                                {% endif %}
-                            </span>
-                        </div>
-                        <button type="button" disabled class="w-full py-3.5 px-4 bg-slate-300 text-slate-500 rounded-xl font-bold text-sm flex items-center justify-center space-x-2 cursor-not-allowed">
-                            <i data-lucide="lock" class="w-4 h-4"></i>
-                            <span>Push Blocked: Stage Not Eligible</span>
-                        </button>
-                        {% else %}
                         <button type="submit" id="push-btn" class="w-full py-3.5 px-4 bg-teal-800 hover:bg-teal-900 text-white rounded-xl font-bold text-sm flex items-center justify-center space-x-2 shadow-sm transition">
                             <i data-lucide="send" class="w-4 h-4"></i>
                             <span id="push-btn-text">Push Selected Athletes to All Assigned Judges</span>
                         </button>
-                        {% endif %}
                         <p class="text-[11px] text-slate-400 text-center">
                             Only athletes in <strong>Present</strong> status can be pushed. Pushing releases the active batch to D-Judges, Time, Evaluator, and Chief Judge desks.
                         </p>
@@ -338,7 +216,7 @@
         <div class="lg:col-span-5 space-y-6">
             
             <!-- Current Active Batch Card -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-5">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                         <span class="text-[10px] font-black uppercase tracking-wider text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
@@ -361,162 +239,21 @@
                 {% if active_batch %}
                 <!-- Pushed Athletes in Batch -->
                 <div class="space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-bold text-slate-600 block">Athletes Currently on Stage:</span>
-                        {% if active_perf %}
-                        <span class="text-xs font-mono font-black px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
-                            Attempt #{{ active_perf.attempt_number|default:1 }}
-                        </span>
-                        {% endif %}
-                    </div>
-                    <div class="grid grid-cols-1 gap-2">
-                        {% for p in active_perfs %}
-                        <div class="p-3.5 rounded-xl border {% if p.status == 'HELD' %}border-amber-400 bg-amber-50/60{% elif p.status == 'STOPPED_PENDING_DECISION' %}border-rose-400 bg-rose-50/60{% else %}border-teal-200 bg-teal-50/40{% endif %} flex items-center justify-between">
-                            <div class="flex items-center space-x-3 truncate">
-                                <span class="font-mono font-black text-sm text-teal-900 bg-teal-100 px-2.5 py-1.5 rounded-lg shrink-0">
-                                    #{{ p.chest_number }}
-                                </span>
-                                <div class="truncate">
-                                    {% if p.event_entry.is_pair or p.event_entry.partner_athlete %}
-                                    <div class="space-y-1">
-                                        <div class="flex items-center space-x-1.5">
-                                            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-teal-200 text-teal-900 font-bold text-[9px]">P1</span>
-                                            <span class="font-bold text-xs text-slate-900 truncate">{{ p.event_entry.registration.athlete.full_name }}</span>
-                                        </div>
-                                        <div class="flex items-center space-x-1.5">
-                                            <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-purple-200 text-purple-900 font-bold text-[9px]">P2</span>
-                                            <span class="font-bold text-xs text-slate-900 truncate">{{ p.event_entry.partner_athlete.full_name }}</span>
-                                        </div>
-                                    </div>
-                                    <span class="text-[10px] text-slate-500 block mt-1">{{ p.event_entry.registration.athlete.district }} &bull; Performance #{{ p.id }}</span>
-                                    {% else %}
-                                    <span class="font-bold text-xs text-slate-900 block truncate">{{ p.event_entry.registration.athlete.full_name }}</span>
-                                    <span class="text-[10px] text-slate-500">{{ p.event_entry.registration.athlete.district }} &bull; Performance #{{ p.id }}</span>
-                                    {% endif %}
-                                </div>
-                            </div>
-                            <div class="shrink-0 text-right">
-                                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold 
-                                    {% if p.status == 'HELD' %}bg-amber-100 text-amber-800 border border-amber-300
-                                    {% elif p.status == 'STOPPED_PENDING_DECISION' %}bg-rose-100 text-rose-800 border border-rose-300
-                                    {% elif p.status == 'IN_PROGRESS' %}bg-emerald-100 text-emerald-800 border border-emerald-300
-                                    {% elif p.status == 'PROVISIONAL_RELEASED' %}bg-purple-100 text-purple-800 border border-purple-300
-                                    {% else %}bg-slate-100 text-slate-600{% endif %}">
-                                    {{ p.get_status_display }}
-                                </span>
+                    <span class="text-xs font-bold text-slate-600 block">Athletes Currently on Stage:</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {% for entry in active_batch.entries.all %}
+                        <div class="p-2.5 rounded-xl border border-teal-200 bg-teal-50/40 flex items-center space-x-3">
+                            <span class="font-mono font-black text-sm text-teal-900 bg-teal-100 px-2 py-1 rounded-lg">
+                                #{{ entry.chest_number }}
+                            </span>
+                            <div class="truncate">
+                                <span class="font-bold text-xs text-slate-900 block truncate">{{ entry.registration.athlete.full_name }}</span>
+                                <span class="text-[10px] text-slate-500">{{ entry.registration.athlete.district }}</span>
                             </div>
                         </div>
                         {% endfor %}
                     </div>
                 </div>
-
-                <!-- STAGE MANAGER INTERRUPTION & LIVE STAGE CONTROLS (EXCLUSIVE TO STAGE MANAGER) -->
-                {% if active_perf %}
-                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-                    <div class="flex items-center justify-between">
-                        <span class="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center space-x-1.5">
-                            <i data-lucide="sliders" class="w-4 h-4 text-teal-700"></i>
-                            <span>Stage Interruption Controls (Stage Manager Only)</span>
-                        </span>
-                        <span class="text-[10px] font-bold text-slate-500 font-mono">Live Control Desk</span>
-                    </div>
-
-                    {% if is_held %}
-                    <div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1">
-                        <div class="font-bold flex items-center space-x-1">
-                            <span>⏸ Performance is currently ON HOLD</span>
-                        </div>
-                        <p class="text-[11px] text-amber-800">
-                            Reason: <em>{{ active_perf.interruption_reason }}</em>
-                            {% if active_perf.interruption_remarks %}&mdash; {{ active_perf.interruption_remarks }}{% endif %}
-                        </p>
-                    </div>
-                    {% elif is_stopped %}
-                    <div class="p-2.5 rounded-lg bg-rose-50 border border-rose-300 text-xs text-rose-900 space-y-1">
-                        <div class="font-bold flex items-center space-x-1">
-                            <span>🛑 Performance is STOPPED pending decision</span>
-                        </div>
-                        <p class="text-[11px] text-rose-800">
-                            Reason: <em>{{ active_perf.interruption_reason }}</em>
-                            {% if active_perf.interruption_remarks %}&mdash; {{ active_perf.interruption_remarks }}{% endif %}
-                        </p>
-                    </div>
-                    {% endif %}
-
-                    <!-- Interruption Action Buttons -->
-                    <div class="grid grid-cols-2 gap-2 pt-1">
-                        {% if not is_held and not is_stopped and not repush_authorized %}
-                        <!-- HOLD BUTTON -->
-                        <button type="button" onclick="openHoldModal('{{ active_perf.id }}', '{{ active_perf.chest_number }}')" class="py-2.5 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition">
-                            <i data-lucide="pause-circle" class="w-4 h-4"></i>
-                            <span>Hold Performance</span>
-                        </button>
-                        <!-- STOP BUTTON -->
-                        <button type="button" onclick="openStopModal('{{ active_perf.id }}', '{{ active_perf.chest_number }}')" class="py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition">
-                            <i data-lucide="stop-circle" class="w-4 h-4"></i>
-                            <span>Stop Performance</span>
-                        </button>
-
-                        {% elif is_held %}
-                        <!-- RESUME BUTTON -->
-                        <form method="POST" class="col-span-1">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="resume_performance">
-                            <input type="hidden" name="performance_id" value="{{ active_perf.id }}">
-                            <button type="submit" class="w-full py-2.5 px-3 bg-teal-700 hover:bg-teal-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition">
-                                <i data-lucide="play-circle" class="w-4 h-4"></i>
-                                <span>Resume Performance</span>
-                            </button>
-                        </form>
-                        <!-- STOP BUTTON -->
-                        <button type="button" onclick="openStopModal('{{ active_perf.id }}', '{{ active_perf.chest_number }}')" class="py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition">
-                            <i data-lucide="stop-circle" class="w-4 h-4"></i>
-                            <span>Stop Performance</span>
-                        </button>
-
-                        {% elif is_stopped and not repush_authorized %}
-                        <!-- AUTHORIZE REPUSH BUTTON -->
-                        <button type="button" onclick="openAuthorizeRepushModal('{{ active_perf.id }}', '{{ active_perf.chest_number }}')" class="col-span-2 py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition">
-                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                            <span>Authorize Repush / New Attempt</span>
-                        </button>
-
-                        {% elif repush_authorized %}
-                        <!-- PUSH RE-PUSH BUTTON -->
-                        <form method="POST" class="col-span-2">
-                            {% csrf_token %}
-                            <input type="hidden" name="action" value="push_repush">
-                            <input type="hidden" name="performance_id" value="{{ active_perf.id }}">
-                            <button type="submit" class="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center justify-center space-x-1.5 shadow-xs transition animate-pulse">
-                                <i data-lucide="send" class="w-4 h-4"></i>
-                                <span>Push New Attempt #{{ active_perf.attempt_number|add:1 }} to Judges</span>
-                            </button>
-                        </form>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Interruption Audit Log for this Performance -->
-                {% if interruption_logs %}
-                <div class="space-y-1.5 pt-1">
-                    <span class="text-[11px] font-bold text-slate-600 block">Performance Interruption Audit Trail:</span>
-                    <div class="max-h-36 overflow-y-auto space-y-1 pr-1">
-                        {% for log in interruption_logs %}
-                        <div class="p-2 bg-slate-50 rounded-lg border border-slate-200 text-[11px] flex items-center justify-between">
-                            <div class="truncate mr-2">
-                                <span class="font-mono font-bold {% if log.action == 'HOLD' %}text-amber-700{% elif log.action == 'RESUME' %}text-teal-700{% elif log.action == 'STOP' %}text-rose-700{% else %}text-indigo-700{% endif %}">
-                                    [{{ log.action }}]
-                                </span>
-                                <span class="text-slate-800 font-semibold">Att #{{ log.attempt_number }}:</span>
-                                <span class="text-slate-600">{{ log.reason }}</span>
-                            </div>
-                            <span class="text-slate-400 font-mono text-[10px] shrink-0">{{ log.timestamp|date:"H:i:s" }}</span>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-                {% endif %}
 
                 <!-- Judge Submission Progress Monitor -->
                 <div class="space-y-3 pt-2">
@@ -566,7 +303,7 @@
             </div>
 
             <!-- Audience Second Screen Controls Card -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-3">
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-3">
                 <div class="flex items-center space-x-3">
                     <div class="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-800 flex items-center justify-center shrink-0">
                         <i data-lucide="tv" class="w-5 h-5"></i>
@@ -576,11 +313,7 @@
                         <p class="text-[11px] text-slate-500">Live arena public scoreboard display.</p>
                     </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-2 pt-1">
-                    <a href="{% url 'scoring_chief_judge' %}?panel_id={{ current_panel.id }}" target="_blank" class="flex-1 py-2 px-3 text-center bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl font-bold text-xs transition flex items-center justify-center space-x-1.5 shadow-2xs">
-                        <i data-lucide="check-check" class="w-3.5 h-3.5 text-sky-600"></i>
-                        <span>Chief Judge Desk</span>
-                    </a>
+                <div class="flex items-center space-x-2 pt-1">
                     <a href="{% url 'second_screen' %}" target="_blank" class="flex-1 py-2 px-3 text-center bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition flex items-center justify-center space-x-1.5">
                         <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
                         <span>Open Arena Display</span>
@@ -606,131 +339,8 @@
 </form>
 
 <!-- Disqualification Modal -->
-
-<!-- HOLD PERFORMANCE MODAL -->
-<div id="hold-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div class="flex items-center space-x-2 text-amber-700 font-bold text-sm">
-                <i data-lucide="pause-circle" class="w-5 h-5"></i>
-                <span>Hold Performance</span>
-            </div>
-            <button type="button" onclick="closeHoldModal()" class="text-slate-400 hover:text-slate-600">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-        </div>
-        <p class="text-xs text-slate-600" id="hold-modal-athlete-info">
-            Placing performance on hold temporarily pauses judge desks while preserving all saved marks.
-        </p>
-        <form method="POST" class="space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="hold_performance">
-            <input type="hidden" name="performance_id" id="hold-perf-id">
-            <div>
-                <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Reason for Hold</label>
-                <select name="reason" class="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-semibold">
-                    {% for r_code, r_label in interruption_reasons %}
-                    <option value="{{ r_label }}">{{ r_label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Remarks (Optional)</label>
-                <textarea name="remarks" rows="2" placeholder="Brief context for official log..." class="w-full text-xs p-2.5 rounded-xl border border-slate-300 outline-none focus:border-teal-600"></textarea>
-            </div>
-            <div class="flex items-center justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeHoldModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                    Cancel
-                </button>
-                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition">
-                    Confirm Hold
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- STOP PERFORMANCE MODAL -->
-<div id="stop-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div class="flex items-center space-x-2 text-rose-700 font-bold text-sm">
-                <i data-lucide="stop-circle" class="w-5 h-5"></i>
-                <span>Stop Performance</span>
-            </div>
-            <button type="button" onclick="closeStopModal()" class="text-slate-400 hover:text-slate-600">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-        </div>
-        <p class="text-xs text-slate-600" id="stop-modal-athlete-info">
-            Stopping the performance requires a mandatory official reason. Further scoring is halted pending technical decision.
-        </p>
-        <form method="POST" class="space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="stop_performance">
-            <input type="hidden" name="performance_id" id="stop-perf-id">
-            <div>
-                <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Mandatory Reason <span class="text-rose-600">*</span></label>
-                <select name="reason" required class="w-full text-xs p-2.5 rounded-xl border border-slate-300 font-semibold">
-                    <option value="">-- Select Valid Interruption Reason --</option>
-                    {% for r_code, r_label in interruption_reasons %}
-                    <option value="{{ r_label }}">{{ r_label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Technical Remarks</label>
-                <textarea name="remarks" rows="2" placeholder="Describe the unexpected event / situation..." class="w-full text-xs p-2.5 rounded-xl border border-slate-300 outline-none focus:border-teal-600"></textarea>
-            </div>
-            <div class="flex items-center justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeStopModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                    Cancel
-                </button>
-                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition">
-                    Confirm Stop Performance
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- AUTHORIZE REPUSH MODAL -->
-<div id="repush-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
-        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-            <div class="flex items-center space-x-2 text-indigo-700 font-bold text-sm">
-                <i data-lucide="rotate-ccw" class="w-5 h-5"></i>
-                <span>Authorize Repush / New Attempt</span>
-            </div>
-            <button type="button" onclick="closeAuthorizeRepushModal()" class="text-slate-400 hover:text-slate-600">
-                <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-        </div>
-        <p class="text-xs text-slate-600" id="repush-modal-athlete-info">
-            Authorizing a repush permits a new attempt for this athlete per competition rules. The previous attempt history is permanently preserved in the audit log.
-        </p>
-        <form method="POST" class="space-y-3">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="authorize_repush">
-            <input type="hidden" name="performance_id" id="repush-perf-id">
-            <div>
-                <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">Decision / Authority Remarks</label>
-                <textarea name="remarks" rows="2" placeholder="e.g. Authorized under COP Technical Rule by Stage Manager..." class="w-full text-xs p-2.5 rounded-xl border border-slate-300 outline-none focus:border-teal-600"></textarea>
-            </div>
-            <div class="flex items-center justify-end space-x-2 pt-2">
-                <button type="button" onclick="closeAuthorizeRepushModal()" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
-                    Cancel
-                </button>
-                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition">
-                    Authorize New Attempt
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
-
 <div id="dq-modal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs hidden flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
+    <div class="bg-white rounded-3xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100">
             <div class="flex items-center space-x-2 text-rose-700 font-bold text-sm">
                 <i data-lucide="ban" class="w-5 h-5"></i>
@@ -782,34 +392,6 @@
 </div>
 
 <script>
-
-function openHoldModal(perfId, chestNo) {
-    document.getElementById('hold-perf-id').value = perfId;
-    document.getElementById('hold-modal-athlete-info').textContent = `Hold performance for Chest #${chestNo}. Temporarily suspends judge scoring and timing desks while preserving marks.`;
-    document.getElementById('hold-modal').classList.remove('hidden');
-}
-function closeHoldModal() {
-    document.getElementById('hold-modal').classList.add('hidden');
-}
-
-function openStopModal(perfId, chestNo) {
-    document.getElementById('stop-perf-id').value = perfId;
-    document.getElementById('stop-modal-athlete-info').textContent = `Stop performance for Chest #${chestNo}. Requires mandatory reason. Halts further scoring.`;
-    document.getElementById('stop-modal').classList.remove('hidden');
-}
-function closeStopModal() {
-    document.getElementById('stop-modal').classList.add('hidden');
-}
-
-function openAuthorizeRepushModal(perfId, chestNo) {
-    document.getElementById('repush-perf-id').value = perfId;
-    document.getElementById('repush-modal-athlete-info').textContent = `Authorize new attempt for Chest #${chestNo}. Preserves previous attempt in audit log.`;
-    document.getElementById('repush-modal').classList.remove('hidden');
-}
-function closeAuthorizeRepushModal() {
-    document.getElementById('repush-modal').classList.add('hidden');
-}
-
 function submitStatusUpdate(entryId, status) {
     document.getElementById('status-entry-id').value = entryId;
     document.getElementById('status-new-value').value = status;

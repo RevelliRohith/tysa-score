@@ -332,6 +332,26 @@
                         </td>
                     </tr>
 
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="py-12 text-center text-slate-400 text-xs">
+                            <i data-lucide="users" class="w-10 h-10 mx-auto text-slate-300 mb-2"></i>
+                            <span class="font-bold text-slate-700 block text-sm">No Athlete Entries Found</span>
+                            <span class="text-slate-500 mt-1 block">No athlete entries match your search or filter criteria.</span>
+                            {% if q or district_filter or event_filter or category_filter or gender_filter or status_filter or venue_filter %}
+                            <a href="{% url 'athlete_entries_list' %}" class="inline-block mt-3 px-3 py-1.5 text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100">
+                                Clear All Filters
+                            </a>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Entry Detail & Inspection Modals -->
+        {% for entry in entries %}
                     <!-- Entry Detail & Inspection Modal -->
                     <div id="entry-modal-{{ entry.id }}" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
                         <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 p-6 space-y-5 text-left">
@@ -481,23 +501,7 @@
                             </div>
                         </div>
                     </div>
-                    {% empty %}
-                    <tr>
-                        <td colspan="10" class="py-12 text-center text-slate-400 text-xs">
-                            <i data-lucide="users" class="w-10 h-10 mx-auto text-slate-300 mb-2"></i>
-                            <span class="font-bold text-slate-700 block text-sm">No Athlete Entries Found</span>
-                            <span class="text-slate-500 mt-1 block">No athlete entries match your search or filter criteria.</span>
-                            {% if q or district_filter or event_filter or category_filter or gender_filter or status_filter or venue_filter %}
-                            <a href="{% url 'athlete_entries_list' %}" class="inline-block mt-3 px-3 py-1.5 text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100">
-                                Clear All Filters
-                            </a>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
+        {% endfor %}
 
         <!-- Pagination Controls -->
         {% if entries.has_other_pages %}

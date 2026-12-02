@@ -4,7 +4,6 @@
 {% block title %}Traditional Time Judge — TYSA Score{% endblock %}
 
 {% block content %}
-{% include 'scoring/interruption_banner.html' %}
 <div class="max-w-[1600px] mx-auto space-y-6 py-2">
     <!-- Top Metadata Card matching 33_Traditional_Time_Judge.png -->
     <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -13,10 +12,6 @@
                 <a href="{% url 'judge_portal' %}#panels" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
                     <i data-lucide="arrow-left" class="w-4 h-4"></i>
                     <span>Assigned Panels</span>
-                </a>
-                <a href="{% url 'judge_my_scores' %}" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-800 font-bold text-xs transition">
-                    <i data-lucide="clipboard-check" class="w-4 h-4 text-teal-600"></i>
-                    <span>My Entered Scores</span>
                 </a>
                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-teal-50 text-teal-800 border border-teal-200">
                     Traditional Time Judge
@@ -147,9 +142,9 @@
                             <div class="flex items-center justify-between">
                                 <span class="text-slate-700 font-bold text-xs">Hold Seconds (Manual):</span>
                                 <div class="flex items-center space-x-1">
-                                    <input type="number" step="1" min="0" max="300" 
+                                    <input type="number" step="any" min="0" max="300" 
                                            name="hold_{{ s.entry.id }}" id="input_{{ s.entry.id }}" 
-                                           value="{{ s.item.hold_duration_seconds|floatformat:0 }}" 
+                                           value="{{ s.item.hold_duration_seconds }}" 
                                            oninput="updateDisplayFromInput('{{ s.entry.id }}')"
                                            class="w-24 text-center px-2 py-1.5 border-2 border-teal-600/70 rounded-lg font-black font-mono text-sm outline-none focus:border-teal-700 bg-white shadow-2xs">
                                     <span class="text-xs font-bold text-slate-500">sec</span>
@@ -157,7 +152,6 @@
                             </div>
                             <div class="flex items-center justify-end space-x-1 pt-0.5">
                                 <button type="button" onclick="setManualSeconds('{{ s.entry.id }}', 0)" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-rose-100 hover:text-rose-700 text-[10px] font-bold text-slate-700">0s</button>
-                                <button type="button" onclick="setManualSeconds('{{ s.entry.id }}', 15)" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-teal-100 hover:text-teal-800 text-[10px] font-bold text-slate-700">15s</button>
                                 <button type="button" onclick="setManualSeconds('{{ s.entry.id }}', 30)" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-teal-100 hover:text-teal-800 text-[10px] font-bold text-slate-700">30s</button>
                                 <button type="button" onclick="setManualSeconds('{{ s.entry.id }}', 45)" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-teal-100 hover:text-teal-800 text-[10px] font-bold text-slate-700">45s</button>
                                 <button type="button" onclick="setManualSeconds('{{ s.entry.id }}', 60)" class="px-2 py-0.5 rounded bg-slate-200 hover:bg-teal-100 hover:text-teal-800 text-[10px] font-bold text-slate-700">60s</button>
@@ -276,7 +270,7 @@ const ANNEXURE_B = {
 function setManualSeconds(entryId, sec) {
     const input = document.getElementById('input_' + entryId);
     if (input) {
-        input.value = Math.round(sec);
+        input.value = sec.toFixed(1);
         updateDisplayFromInput(entryId);
     }
 }
@@ -307,8 +301,8 @@ function updateCardDisplay(id, seconds) {
     const attemptEl = document.getElementById('attempt_' + id);
     const attempt = attemptEl ? parseInt(attemptEl.value) : 1;
 
-    input.value = Math.round(seconds);
-    display.textContent = Math.round(seconds) + 's';
+    input.value = seconds.toFixed(1);
+    display.textContent = seconds.toFixed(2) + 's';
 
     const contrib = calculateContribution(seconds, attempt);
     const maxMarks = (attempt === 2) ? '1.0' : '2.0';
@@ -348,9 +342,7 @@ function resetTimer(id) {
 }
 
 function updateDisplayFromInput(id) {
-    const rawVal = parseFloat(document.getElementById('input_' + id).value) || 0;
-    const val = Math.round(rawVal);
-    document.getElementById('input_' + id).value = val;
+    const val = parseFloat(document.getElementById('input_' + id).value) || 0;
     updateCardDisplay(id, val);
 }
 </script>

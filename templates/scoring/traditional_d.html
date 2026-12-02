@@ -4,7 +4,6 @@
 {% block title %}Traditional D-Judge Scoring Desk — TYSA Score{% endblock %}
 
 {% block content %}
-{% include 'scoring/interruption_banner.html' %}
 <div class="max-w-[1600px] mx-auto space-y-6 py-2">
     <!-- Top Metadata Header -->
     <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -13,10 +12,6 @@
                 <a href="{% url 'judge_portal' %}#panels" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
                     <i data-lucide="arrow-left" class="w-4 h-4"></i>
                     <span>Assigned Panels</span>
-                </a>
-                <a href="{% url 'judge_my_scores' %}" class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-800 font-bold text-xs transition">
-                    <i data-lucide="clipboard-check" class="w-4 h-4 text-teal-600"></i>
-                    <span>My Entered Scores</span>
                 </a>
                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-black uppercase tracking-wider bg-teal-50 text-teal-800 border border-teal-200">
                     {{ seat_label|default:"D Judge" }} Desk

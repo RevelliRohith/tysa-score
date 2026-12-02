@@ -6,57 +6,119 @@
 {% block content %}
 <div class="space-y-6 max-w-7xl mx-auto pb-16">
 
-    <!-- Header with Top Actions -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
-        <div>
-            <div class="flex items-center space-x-2 text-xs font-semibold text-slate-500 mb-1">
-                <a href="{% url 'admin_dashboard' %}" class="hover:text-teal-700 transition flex items-center space-x-1">
-                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
-                    <span>Dashboard</span>
+    <!-- Hero Header Banner matching Dashboard visual structure -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        
+        <!-- Hero Banner (Left 6 Cols) -->
+        <div class="lg:col-span-6 bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs flex flex-col justify-between min-h-[170px]">
+            <div>
+                <span class="text-[10px] font-black uppercase text-teal-700 tracking-wider block">GLOBAL COP REFERENCE</span>
+                <h1 class="text-3xl font-black text-slate-900 tracking-tight mt-1">Official Asana Library</h1>
+                <p class="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                    Authoritative Yogasana Bharat COP competition poses catalogue, difficulty base values, and publication lifecycle.
+                </p>
+            </div>
+            
+            <div class="pt-4 flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openAddModal()" 
+                        class="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-xs transition flex items-center space-x-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 text-teal-400"></i>
+                    <span>+ Add New Pose</span>
+                </button>
+                <button type="button" onclick="openImportModal()" 
+                        class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5">
+                    <i data-lucide="upload-cloud" class="w-4 h-4 text-teal-600"></i>
+                    <span>Import File</span>
+                </button>
+                <a href="?export=csv&tab={{ tab }}" 
+                   class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5">
+                    <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
+                    <span>Export CSV</span>
                 </a>
-                <span>/</span>
-                <span class="text-slate-800 font-bold">Asana Library</span>
-                <span>/</span>
-                <span class="text-teal-800 font-black uppercase text-[10px] tracking-wider bg-teal-50 px-2 py-0.5 rounded border border-teal-200">Global Reference</span>
+                <button type="button" onclick="openHistoryModal()" 
+                        class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center space-x-1.5">
+                    <i data-lucide="history" class="w-4 h-4 text-amber-600"></i>
+                    <span>History</span>
+                </button>
             </div>
-            <div class="flex items-center space-x-3">
-                <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Official Asana Library</h1>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                    {{ total_poses }} Active Poses
-                </span>
-            </div>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">
-                Authoritative Yogasana Bharat COP competition poses catalogue, difficulty base values, and publication lifecycle.
-            </p>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="openImportModal()" 
-                    class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
-                <i data-lucide="upload-cloud" class="w-4 h-4 text-teal-600"></i>
-                <span>Import JSON/CSV/XLSX</span>
-            </button>
-            <a href="?export=csv&tab={{ tab }}" 
-               class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
-                <i data-lucide="download" class="w-4 h-4 text-slate-500"></i>
-                <span>Export CSV</span>
+        <!-- 4 Metric Cards (Right 6 Cols in 2x2 Grid) -->
+        <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            
+            <!-- Card 1: Total Poses -->
+            <a href="?tab=published" class="bg-gradient-to-br from-[#f0f7ff] via-white to-white rounded-3xl p-5 border border-[#bfdbfe]/80 shadow-xs hover:border-blue-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#eff6ff] text-[#2563eb] border border-[#bfdbfe] flex items-center justify-center font-bold">
+                        <i data-lucide="book-open" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-slate-900 leading-none">{{ total_poses }}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Total Poses</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-blue-700 font-semibold">
+                    Catalogued competition poses
+                </div>
             </a>
-            <button type="button" onclick="openHistoryModal()" 
-                    class="px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
-                <i data-lucide="history" class="w-4 h-4 text-amber-600"></i>
-                <span>Audit History</span>
-            </button>
-            <button type="button" onclick="openAddModal()" 
-                    class="px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition flex items-center space-x-1.5">
-                <i data-lucide="plus" class="w-4 h-4"></i>
-                <span>+ Add New Pose</span>
-            </button>
+
+            <!-- Card 2: Published -->
+            <a href="?tab=published" class="bg-gradient-to-br from-[#ecfdf5] via-white to-white rounded-3xl p-5 border border-[#a7f3d0]/80 shadow-xs hover:border-emerald-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] flex items-center justify-center font-bold">
+                        <i data-lucide="check-circle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-emerald-800 leading-none">{{ count_published }}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Published Active</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-emerald-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Selectable by athletes</span>
+                </div>
+            </a>
+
+            <!-- Card 3: Draft -->
+            <a href="?tab=draft" class="bg-gradient-to-br from-[#fffbeb] via-white to-white rounded-3xl p-5 border border-[#fde68a]/80 shadow-xs hover:border-amber-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#fffbeb] text-[#b45309] border border-[#fde68a] flex items-center justify-center font-bold">
+                        <i data-lucide="edit-3" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-amber-900 leading-none">{{ count_draft }}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Draft Poses</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-amber-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Under review / unverified</span>
+                </div>
+            </a>
+
+            <!-- Card 4: Categories & Difficulty -->
+            <div class="bg-gradient-to-br from-[#f5f3ff] via-white to-white rounded-3xl p-5 border border-[#ddd6fe]/80 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#f5f3ff] text-[#7c3aed] border border-[#ddd6fe] flex items-center justify-center font-bold">
+                        <i data-lucide="layers" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-purple-900 leading-none">COP</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">A–E Difficulties</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-purple-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                    <span>Traditional & Artistic groups</span>
+                </div>
+            </div>
+
         </div>
+
     </div>
 
     <!-- Main Card with Search, Tabs, and View Options -->
-    <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+    <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-5">
         
         <!-- Status Tabs & View Switcher -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-4">
@@ -160,7 +222,7 @@
         <!-- GRID VIEW CARDS -->
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 pt-2">
             {% for asana in page_obj %}
-            <div class="bg-white rounded-2xl border border-slate-200 hover:border-teal-400 p-4 shadow-2xs hover:shadow-md transition flex flex-col justify-between space-y-3 group">
+            <div class="bg-white rounded-3xl border border-slate-200 hover:border-teal-400 p-4 shadow-xs hover:shadow-md transition flex flex-col justify-between space-y-3 group">
                 <!-- Pose Image Thumbnail & Badge -->
                 <div class="relative w-full h-36 bg-slate-50 rounded-xl border border-slate-100 flex items-center justify-center overflow-hidden p-2">
                     {% if asana.image_url %}
@@ -173,12 +235,12 @@
                     {% endif %}
 
                     <!-- Base Value Pill in Top Right -->
-                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-md font-mono font-black text-xs bg-slate-900 text-amber-400 shadow-2xs">
+                    <span class="absolute top-2 right-2 px-2 py-0.5 rounded-md font-mono font-black text-xs bg-slate-900 text-amber-400 shadow-xs">
                         BV {{ asana.base_value }}
                     </span>
 
                     <!-- Code Badge in Top Left -->
-                    <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md font-mono font-black text-[10px] bg-teal-800 text-white shadow-2xs">
+                    <span class="absolute top-2 left-2 px-2 py-0.5 rounded-md font-mono font-black text-[10px] bg-teal-800 text-white shadow-xs">
                         {{ asana.code }}
                     </span>
                 </div>
@@ -346,7 +408,7 @@
 <!-- MODAL: ADD NEW ASANA -->
 <!-- ========================================== -->
 <div id="addModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-xl p-6 space-y-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-xl p-6 space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div class="flex items-center space-x-2">
                 <i data-lucide="plus-circle" class="w-4 h-4 text-teal-600"></i>
@@ -421,7 +483,7 @@
 <!-- MODAL: EDIT ASANA -->
 <!-- ========================================== -->
 <div id="editModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-lg w-full border border-slate-200 shadow-xl p-6 space-y-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full border border-slate-200 shadow-xl p-6 space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div class="flex items-center space-x-2">
                 <i data-lucide="edit-3" class="w-4 h-4 text-teal-600"></i>
@@ -490,7 +552,7 @@
 <!-- MODAL: IMPORT CATALOGUE -->
 <!-- ========================================== -->
 <div id="importModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full border border-slate-200 shadow-xl p-6 space-y-4">
+    <div class="bg-white rounded-3xl max-w-md w-full border border-slate-200 shadow-xl p-6 space-y-4">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div class="flex items-center space-x-2">
                 <i data-lucide="upload-cloud" class="w-4 h-4 text-teal-600"></i>
@@ -536,7 +598,7 @@
 <!-- MODAL: AUDIT HISTORY -->
 <!-- ========================================== -->
 <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-xl w-full border border-slate-200 shadow-xl p-6 space-y-4 max-h-[85vh] flex flex-col">
+    <div class="bg-white rounded-3xl max-w-xl w-full border border-slate-200 shadow-xl p-6 space-y-4 max-h-[85vh] flex flex-col">
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
             <div class="flex items-center space-x-2">
                 <i data-lucide="history" class="w-4 h-4 text-amber-600"></i>

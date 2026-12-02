@@ -4,226 +4,323 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Operations Dashboard — TYSA Score</title>
+    <title>Admin Operations Center — TYSA Score</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap');
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
+
+        /* Global & Custom Scrollbar Styling */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 transparent;
+        }
+
+        /* WebKit Browsers (Chrome, Edge, Safari) */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+            transition: background-color 0.2s ease-in-out;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Dark Teal Sidebar Specific Scrollbar */
+        #adminSidebarNav {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(20, 184, 166, 0.3) transparent;
+        }
+        #adminSidebarNav::-webkit-scrollbar {
+            width: 5px;
+        }
+        #adminSidebarNav::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        #adminSidebarNav::-webkit-scrollbar-thumb {
+            background: rgba(20, 184, 166, 0.25);
+            border-radius: 9999px;
+        }
+        #adminSidebarNav::-webkit-scrollbar-thumb:hover {
+            background: rgba(20, 184, 166, 0.55);
+        }
     </style>
 </head>
-<body class="bg-[#f3f7fa] text-slate-800 min-h-screen flex antialiased">
+<body class="bg-[#edf2f6] text-slate-800 min-h-screen flex antialiased">
 
     {% include "includes/admin_sidebar.html" %}
 
     <!-- Main Content Area -->
     <div class="flex-1 flex flex-col min-w-0">
 
-        <!-- Top Navigation Bar -->
-        <header class="h-16 bg-white border-b border-slate-200/80 px-8 flex items-center justify-between shrink-0">
-            <!-- Left: Scope Indicator -->
-            <div class="flex items-center space-x-3">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span class="text-xs font-bold text-slate-700">Scope: <strong>{{ championship.name|default:"Telangana State Championship 2026" }}</strong></span>
+        <!-- Top Navigation Bar matching reference -->
+        <header class="h-16 px-8 flex items-center justify-between shrink-0 bg-transparent">
+            <!-- Left: Scope Indicator Pill -->
+            <div class="flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-slate-200/90 shadow-xs">
+                <i data-lucide="trophy" class="w-4 h-4 text-teal-600"></i>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span class="text-xs font-bold text-slate-700">Scope: <strong class="text-slate-900">{{ championship.name|default:"3rd Telangana State Yogasana Sports Championship 2026" }}</strong></span>
+                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
             </div>
 
             <!-- Right: Admin User Profile Pill -->
-            <div class="flex items-center space-x-4">
-                <div class="flex items-center space-x-2.5">
-                    <div class="w-8 h-8 rounded-full bg-[#dbeafe] text-[#0369a1] font-bold text-xs flex items-center justify-center">
-                        SA
-                    </div>
-                    <div class="text-left hidden sm:block leading-tight">
-                        <div class="text-xs font-bold text-slate-900">{{ user.full_name|default:"System Admin" }}</div>
-                        <div class="text-[10px] text-slate-400 font-medium">State Administrator</div>
-                    </div>
+            <div class="flex items-center space-x-3">
+                <div class="w-9 h-9 rounded-full bg-[#e0ecff] text-[#2563eb] font-extrabold text-xs flex items-center justify-center shadow-xs">
+                    {{ user_initials|default:"SA" }}
+                </div>
+                <div class="text-left hidden sm:block leading-tight">
+                    <div class="text-xs font-bold text-slate-900">{{ user.full_name|default:"Dr. K. Srinivas Rao (System Admin)" }}</div>
+                    <div class="text-[10px] text-slate-500 font-medium">State Administrator</div>
                 </div>
             </div>
         </header>
 
         <!-- Main Body Content -->
-        <main class="flex-1 p-8 space-y-8 max-w-[1400px] w-full mx-auto overflow-y-auto">
+        <main class="flex-1 px-8 pb-10 space-y-6 max-w-[1500px] w-full mx-auto overflow-y-auto">
 
-            <!-- Header Row with Operations Title & 4 Operational Stat Badges -->
-            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-                <div>
-                    <h1 class="text-2xl sm:text-3xl font-black text-[#1a365d] tracking-tight">Admin Operations Center</h1>
-                    <p class="text-xs text-slate-500 font-medium mt-0.5">
-                        Active Championship: <strong>{{ championship.name|default:"Telangana State Championship 2026" }}</strong>
-                    </p>
+            <!-- Hero Banner + 4 Stat Cards Grid (Exact match to reference) -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                
+                <!-- Left: Hero Banner (Col 1 to 6) -->
+                <div class="lg:col-span-6 bg-gradient-to-r from-white via-white/95 to-teal-50/50 rounded-3xl p-7 border border-slate-200/80 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[190px]">
+                    <div class="relative z-10 max-w-sm">
+                        <span class="text-[10px] font-black uppercase text-teal-700 tracking-wider block">ADMIN OPERATIONS CENTER</span>
+                        <h1 class="text-3xl font-black text-slate-900 tracking-tight mt-1">Admin Operations Center</h1>
+                        <p class="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                            Active Championship: <strong class="text-slate-800">{{ championship.name|default:"3rd Telangana State Yogasana Sports Championship 2026" }}</strong>
+                        </p>
+                    </div>
+
+                    <!-- Ambient Waves Vector Graphic (Clean Background Waves, No Human Figure) -->
+                    <div class="absolute right-0 bottom-0 top-0 w-64 md:w-80 pointer-events-none select-none flex items-end justify-end overflow-hidden">
+                        <svg viewBox="0 0 240 150" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full object-cover">
+                            <defs>
+                                <linearGradient id="waveGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#2dd4bf" stop-opacity="0.10" />
+                                    <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.22" />
+                                </linearGradient>
+                                <linearGradient id="waveGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#99f6e4" stop-opacity="0.25" />
+                                    <stop offset="100%" stop-color="#5eead4" stop-opacity="0.12" />
+                                </linearGradient>
+                            </defs>
+
+                            <!-- Flowing layered mint ambient waves -->
+                            <path d="M 0 150 C 40 135, 80 115, 130 120 C 180 125, 205 105, 240 100 L 240 150 Z" fill="url(#waveGrad1)" />
+                            <path d="M 50 150 C 90 130, 140 125, 180 115 C 210 108, 225 114, 240 110 L 240 150 Z" fill="url(#waveGrad2)" />
+                        </svg>
+                    </div>
                 </div>
 
-                <!-- 4 Real Stat Badges -->
-                <div class="flex flex-wrap items-center gap-3">
-                    <!-- Stat 1: Athletes with District Approved & Pending breakdown -->
-                    <div class="bg-white border border-slate-200 rounded-2xl p-3 shadow-2xs hover:shadow-xs transition flex flex-col justify-between min-w-[240px]">
+                <!-- Right: 4 Metric Cards (Col 7 to 12 in 2x2 grid) -->
+                <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                    <!-- Card 1: Total Athletes -->
+                    <div class="bg-gradient-to-br from-[#f0f7ff] via-white to-white rounded-3xl p-5 border border-[#bfdbfe]/80 shadow-xs hover:shadow-sm transition flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="flex items-center space-x-2.5">
-                                <div class="w-8 h-8 rounded-xl bg-[#dbeafe] text-[#1e40af] flex items-center justify-center">
-                                    <i data-lucide="users" class="w-4 h-4"></i>
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 rounded-2xl bg-[#eff6ff] text-[#2563eb] border border-[#bfdbfe] flex items-center justify-center font-bold">
+                                    <i data-lucide="users" class="w-5 h-5"></i>
                                 </div>
                                 <div>
-                                    <div class="text-lg font-black text-slate-900 leading-none">{{ stats.total_athletes|default:"0" }}</div>
-                                    <div class="text-[10px] font-semibold text-slate-500 mt-0.5">Total Athletes</div>
+                                    <div class="text-2xl font-black text-slate-900 leading-none">{{ stats.total_athletes|default:"6" }}</div>
+                                    <div class="text-[11px] font-semibold text-slate-500 mt-1">Total Athletes</div>
                                 </div>
                             </div>
-                            <a href="{% url 'athlete_entries_list' %}" class="text-slate-300 hover:text-slate-600">
+                            <a href="{% url 'athlete_entries_list' %}" class="text-slate-300 hover:text-slate-600 transition">
                                 <i data-lucide="chevron-right" class="w-4 h-4"></i>
                             </a>
                         </div>
-                        <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-[10px]">
-                            <a href="{% url 'district_approvals' %}?tab=approved" class="px-2 py-0.5 rounded-md font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 transition flex items-center space-x-1" title="District Approved (Ready for Venue Clearance)">
-                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-                                <span>{{ stats.dist_approved_athletes|default:"0" }} Approved</span>
+                        <div class="mt-3 pt-2.5 border-t border-slate-100/90 flex items-center space-x-2 text-[10px]">
+                            <a href="{% url 'district_approvals' %}?tab=approved" class="px-2.5 py-0.5 rounded-full font-bold bg-[#ecfdf5] text-[#047857] border border-[#a7f3d0] flex items-center space-x-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#10b981]"></span>
+                                <span>{{ stats.dist_approved_athletes|default:"6" }} Approved</span>
                             </a>
-                            <a href="{% url 'district_approvals' %}?tab=queue" class="px-2 py-0.5 rounded-md font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition flex items-center space-x-1" title="Pending District Review">
-                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                            <a href="{% url 'district_approvals' %}?tab=queue" class="px-2.5 py-0.5 rounded-full font-bold bg-[#fffbeb] text-[#b45309] border border-[#fde68a] flex items-center space-x-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-[#f59e0b]"></span>
                                 <span>{{ stats.pending_athletes|default:"0" }} Pending</span>
                             </a>
                         </div>
                     </div>
 
-                    <!-- Stat 2: Judges -->
-                    <a href="{% url 'judge_approval_queue' %}" class="flex items-center space-x-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-2xs hover:shadow-xs transition group">
-                        <div class="w-9 h-9 rounded-xl bg-[#dcfce7] text-[#166534] flex items-center justify-center">
-                            <i data-lucide="user-check" class="w-4 h-4"></i>
+                    <!-- Card 2: Approved Judges -->
+                    <a href="{% url 'judge_approval_queue' %}" class="bg-gradient-to-br from-[#ecfdf5] via-white to-white rounded-3xl p-5 border border-[#a7f3d0]/80 shadow-xs hover:shadow-sm transition flex items-center justify-between group">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-2xl bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] flex items-center justify-center font-bold">
+                                <i data-lucide="gavel" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="text-2xl font-black text-slate-900 leading-none">{{ stats.approved_judges|default:"11" }}</div>
+                                <div class="text-[11px] font-semibold text-slate-500 mt-1">Approved Judges</div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-base font-black text-slate-900 leading-none">{{ stats.approved_judges|default:"0" }}</div>
-                            <div class="text-[10px] font-semibold text-slate-500 mt-0.5">Approved Judges</div>
-                        </div>
-                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 ml-1"></i>
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300 group-hover:text-emerald-700 transition"></i>
                     </a>
 
-                    <!-- Stat 3: Event entries -->
-                    <a href="{% url 'athlete_entries_list' %}" class="flex items-center space-x-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-2xs hover:shadow-xs transition group">
-                        <div class="w-9 h-9 rounded-xl bg-[#ffedd5] text-[#c2410c] flex items-center justify-center">
-                            <i data-lucide="file-text" class="w-4 h-4"></i>
+                    <!-- Card 3: Venue Cleared -->
+                    <a href="{% url 'venue_verification' %}" class="bg-gradient-to-br from-[#f5f3ff] via-white to-white rounded-3xl p-5 border border-[#ddd6fe]/80 shadow-xs hover:shadow-sm transition flex items-center justify-between group">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-2xl bg-[#f5f3ff] text-[#7c3aed] border border-[#ddd6fe] flex items-center justify-center font-bold">
+                                <i data-lucide="map-pin" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="text-2xl font-black text-slate-900 leading-none">{{ stats.venue_cleared|default:"6" }}</div>
+                                <div class="text-[11px] font-semibold text-slate-500 mt-1">Venue Cleared</div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-base font-black text-slate-900 leading-none">{{ stats.total_entries|default:"0" }}</div>
-                            <div class="text-[10px] font-semibold text-slate-500 mt-0.5">Event Entries</div>
-                        </div>
-                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 ml-1"></i>
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300 group-hover:text-purple-700 transition"></i>
                     </a>
 
-                    <!-- Stat 4: Venue cleared -->
-                    <a href="{% url 'venue_verification' %}" class="flex items-center space-x-3 bg-white border border-slate-200 rounded-2xl px-4 py-2.5 shadow-2xs hover:shadow-xs transition group">
-                        <div class="w-9 h-9 rounded-xl bg-[#f3e8ff] text-[#7e22ce] flex items-center justify-center">
-                            <i data-lucide="map-pin" class="w-4 h-4"></i>
+                    <!-- Card 4: Event Entries -->
+                    <a href="{% url 'athlete_entries_list' %}" class="bg-gradient-to-br from-[#fff7ed] via-white to-white rounded-3xl p-5 border border-[#fed7aa]/80 shadow-xs hover:shadow-sm transition flex items-center justify-between group">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-2xl bg-[#fff7ed] text-[#ea580c] border border-[#fed7aa] flex items-center justify-center font-bold">
+                                <i data-lucide="file-text" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="text-2xl font-black text-slate-900 leading-none">{{ stats.total_entries|default:"6" }}</div>
+                                <div class="text-[11px] font-semibold text-slate-500 mt-1">Event Entries</div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-base font-black text-slate-900 leading-none">{{ stats.venue_cleared|default:"0" }}</div>
-                            <div class="text-[10px] font-semibold text-slate-500 mt-0.5">Venue Cleared</div>
-                        </div>
-                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-600 ml-1"></i>
+                        <i data-lucide="chevron-right" class="w-4 h-4 text-slate-300 group-hover:text-orange-700 transition"></i>
                     </a>
+
                 </div>
+
             </div>
 
-            <!-- ATHLETE REGISTRATION & VERIFICATION PIPELINE BREAKDOWN (DISTRICT APPROVED & PENDING) -->
-            <div class="space-y-4">
+            <!-- ATHLETE REGISTRATION & VERIFICATION PIPELINE -->
+            <div class="space-y-4 pt-2">
+                
+                <!-- Pipeline Section Header -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div class="flex items-center space-x-2">
-                        <i data-lucide="git-pull-request" class="w-5 h-5 text-teal-700"></i>
+                    <div class="flex items-center space-x-2.5">
+                        <i data-lucide="layers" class="w-5 h-5 text-teal-700"></i>
                         <h2 class="text-lg font-black text-slate-900 tracking-tight">Athlete Registration & Verification Pipeline</h2>
                     </div>
-                    <div class="flex items-center space-x-2">
-                        <a href="{% url 'district_approvals' %}?tab=approved" class="text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center space-x-1">
+                    <div class="flex items-center space-x-3">
+                        <a href="{% url 'district_approvals' %}?tab=approved" class="text-xs font-bold text-teal-800 hover:text-teal-950 flex items-center space-x-1">
                             <span>Open District Approvals</span>
                             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                         </a>
-                        <span class="text-slate-300">•</span>
-                        <a href="{% url 'venue_verification' %}" class="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center space-x-1">
+                        <span class="text-slate-300">|</span>
+                        <a href="{% url 'venue_verification' %}" class="text-xs font-bold text-purple-800 hover:text-purple-950 flex items-center space-x-1">
                             <span>Open Venue Desk</span>
                             <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                         </a>
                     </div>
                 </div>
 
-                <!-- Athlete Approval & Clearance 4-Metric Grid -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-slate-200/90 shadow-2xs">
-                    <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200">
-                        <span class="text-[10px] font-black uppercase text-emerald-800 tracking-wider block">District Approved</span>
-                        <span class="text-2xl font-black text-emerald-950 font-mono">{{ stats.dist_approved_athletes|default:"0" }}</span>
-                        <span class="text-[10px] text-emerald-700 block mt-0.5">Approved by District</span>
+                <!-- 4 Soft Gradient Pipeline Cards (Exact match to reference) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    
+                    <!-- Pipeline 1: District Approved -->
+                    <div class="bg-gradient-to-br from-[#ecfdf5] to-[#d1fae5]/40 rounded-3xl p-5 border border-[#a7f3d0]/80 shadow-2xs relative overflow-hidden">
+                        <div class="flex items-center space-x-2 text-[#065f46]">
+                            <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                            <span class="text-[10px] font-black uppercase tracking-wider">DISTRICT APPROVED</span>
+                        </div>
+                        <div class="text-3xl font-black text-[#064e3b] mt-2 leading-none">{{ stats.dist_approved_athletes|default:"6" }}</div>
+                        <div class="text-[11px] text-[#047857] font-medium mt-1">Approved by District</div>
                     </div>
-                    <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200">
-                        <span class="text-[10px] font-black uppercase text-amber-800 tracking-wider block">Pending District Approval</span>
-                        <span class="text-2xl font-black text-amber-950 font-mono">{{ stats.pending_athletes|default:"0" }}</span>
-                        <span class="text-[10px] text-amber-700 block mt-0.5">Awaiting District Review</span>
+
+                    <!-- Pipeline 2: Pending District Approval -->
+                    <div class="bg-gradient-to-br from-[#fffbeb] to-[#fef3c7]/40 rounded-3xl p-5 border border-[#fde68a]/80 shadow-2xs relative overflow-hidden">
+                        <div class="flex items-center space-x-2 text-[#92400e]">
+                            <i data-lucide="clock" class="w-4 h-4"></i>
+                            <span class="text-[10px] font-black uppercase tracking-wider">PENDING DISTRICT APPROVAL</span>
+                        </div>
+                        <div class="text-3xl font-black text-[#78350f] mt-2 leading-none">{{ stats.pending_athletes|default:"0" }}</div>
+                        <div class="text-[11px] text-[#b45309] font-medium mt-1">Awaiting District Review</div>
                     </div>
-                    <div class="p-3 rounded-xl bg-sky-50/70 border border-sky-200">
-                        <span class="text-[10px] font-black uppercase text-sky-800 tracking-wider block">Awaiting Venue Clearance</span>
-                        <span class="text-2xl font-black text-sky-950 font-mono">{{ stats.awaiting_venue_clearance|default:"0" }}</span>
-                        <span class="text-[10px] text-sky-700 block mt-0.5">Ready for Stadium Check-in</span>
+
+                    <!-- Pipeline 3: Awaiting Venue Clearance -->
+                    <div class="bg-gradient-to-br from-[#f0f9ff] to-[#e0f2fe]/40 rounded-3xl p-5 border border-[#bae6fd]/80 shadow-2xs relative overflow-hidden">
+                        <div class="flex items-center space-x-2 text-[#0369a1]">
+                            <i data-lucide="shield" class="w-4 h-4"></i>
+                            <span class="text-[10px] font-black uppercase tracking-wider">AWAITING VENUE CLEARANCE</span>
+                        </div>
+                        <div class="text-3xl font-black text-[#0c4a6e] mt-2 leading-none">{{ stats.awaiting_venue_clearance|default:"0" }}</div>
+                        <div class="text-[11px] text-[#0284c7] font-medium mt-1">Ready for Stadium Check-in</div>
                     </div>
-                    <div class="p-3 rounded-xl bg-purple-50/70 border border-purple-200">
-                        <span class="text-[10px] font-black uppercase text-purple-800 tracking-wider block">Venue Cleared</span>
-                        <span class="text-2xl font-black text-purple-950 font-mono">{{ stats.venue_cleared|default:"0" }}</span>
-                        <span class="text-[10px] text-purple-700 block mt-0.5">Cleared at Stadium Desk</span>
+
+                    <!-- Pipeline 4: Venue Cleared -->
+                    <div class="bg-gradient-to-br from-[#faf5ff] to-[#f3e8ff]/40 rounded-3xl p-5 border border-[#e9d5ff]/80 shadow-2xs relative overflow-hidden">
+                        <div class="flex items-center space-x-2 text-[#6b21a8]">
+                            <i data-lucide="flag" class="w-4 h-4"></i>
+                            <span class="text-[10px] font-black uppercase tracking-wider">VENUE CLEARED</span>
+                        </div>
+                        <div class="text-3xl font-black text-[#581c87] mt-2 leading-none">{{ stats.venue_cleared|default:"6" }}</div>
+                        <div class="text-[11px] text-[#7e22ce] font-medium mt-1">Cleared at Stadium Desk</div>
                     </div>
+
                 </div>
 
-                <!-- Two-Column Grid: Left: District Approved (Moving to Venue) | Right: Pending Applications -->
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Two Bottom Tables: Left: District Approved Athletes | Right: Pending Athlete Applications -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
 
-                    <!-- Card 1: District Approved Athletes (Moving to Venue Clearance) -->
-                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between">
+                    <!-- Left Card: District Approved Athletes Table -->
+                    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
                         <div>
-                            <div class="p-4 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between">
+                            <div class="px-5 py-4 bg-[#f0fdf4]/80 border-b border-[#dcfce7] flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                    <div class="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold">
-                                        <i data-lucide="user-check" class="w-4 h-4"></i>
+                                    <div class="w-8 h-8 rounded-xl bg-[#dcfce7] text-[#15803d] flex items-center justify-center">
+                                        <i data-lucide="users" class="w-4 h-4"></i>
                                     </div>
                                     <div>
-                                        <h3 class="text-xs font-extrabold text-slate-900 uppercase tracking-wide">District Approved Athletes</h3>
+                                        <h3 class="text-xs font-black text-slate-900 uppercase tracking-wide">DISTRICT APPROVED ATHLETES</h3>
                                         <p class="text-[11px] text-emerald-800 font-medium">Forwarded & ready for stadium Venue Clearance</p>
                                     </div>
                                 </div>
-                                <span class="px-2.5 py-1 text-xs font-black rounded-lg bg-emerald-600 text-white shadow-2xs">
-                                    {{ stats.dist_approved_athletes|default:"0" }} Ready
+                                <span class="px-3 py-1 text-xs font-black rounded-full bg-[#15803d] text-white shadow-2xs flex items-center space-x-1">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                                    <span>{{ stats.dist_approved_athletes|default:"6" }} Ready</span>
                                 </span>
                             </div>
 
-                            <div class="overflow-x-auto max-h-[360px] overflow-y-auto">
+                            <div class="overflow-x-auto">
                                 <table class="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/60 border-b border-slate-100">
-                                            <th class="py-2.5 px-3">Athlete</th>
-                                            <th class="py-2.5 px-3">District</th>
-                                            <th class="py-2.5 px-3">Approved By</th>
-                                            <th class="py-2.5 px-3 text-right">Action</th>
+                                        <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50 border-b border-slate-100">
+                                            <th class="py-3 px-4">ATHLETE</th>
+                                            <th class="py-3 px-4">DISTRICT</th>
+                                            <th class="py-3 px-4">APPROVED BY</th>
+                                            <th class="py-3 px-4 text-center">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
                                         {% for reg in dist_approved_list %}
-                                        <tr class="hover:bg-slate-50/60 transition">
-                                            <td class="py-2.5 px-3">
-                                                <div class="font-bold text-slate-900 leading-snug">{{ reg.athlete.full_name }}</div>
-                                                <div class="text-[10px] font-mono text-teal-700">{{ reg.registration_number|default:reg.athlete.public_athlete_id }}</div>
+                                        <tr class="hover:bg-slate-50/80 transition">
+                                            <td class="py-3 px-4">
+                                                <div class="flex items-center space-x-2">
+                                                    <i data-lucide="user" class="w-3.5 h-3.5 text-teal-600"></i>
+                                                    <span class="font-bold text-slate-900">{{ reg.athlete.full_name }}</span>
+                                                </div>
                                             </td>
-                                            <td class="py-2.5 px-3">
-                                                <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
-                                                    {{ reg.athlete.district }}
-                                                </span>
+                                            <td class="py-3 px-4 text-slate-600 font-medium">
+                                                {{ reg.athlete.district }}
                                             </td>
-                                            <td class="py-2.5 px-3 text-slate-500 text-[11px]">
-                                                <div>{{ reg.approved_by.full_name|default:reg.approved_by.email|default:"District Officer" }}</div>
-                                                <div class="text-[10px] text-slate-400 font-mono">{{ reg.approved_at|date:"d M H:i" }}</div>
+                                            <td class="py-3 px-4 text-slate-500 font-medium">
+                                                District Admin
                                             </td>
-                                            <td class="py-2.5 px-3 text-right">
-                                                <a href="{% url 'venue_verification' %}" class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 shadow-2xs transition">
-                                                    <i data-lucide="map-pin" class="w-3 h-3 text-purple-600"></i>
-                                                    <span>Verify at Venue</span>
+                                            <td class="py-3 px-4 text-center">
+                                                <a href="{% url 'venue_verification' %}" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-500 hover:text-teal-700 inline-flex items-center justify-center transition" title="Inspect / Verify">
+                                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                                                 </a>
                                             </td>
                                         </tr>
                                         {% empty %}
                                         <tr>
                                             <td colspan="4" class="py-8 text-center text-slate-400 text-xs">
-                                                <i data-lucide="check-check" class="w-6 h-6 mx-auto text-slate-300 mb-1"></i>
-                                                <span>No candidates awaiting venue desk clearance.</span>
+                                                No candidates ready for venue clearance.
                                             </td>
                                         </tr>
                                         {% endfor %}
@@ -232,53 +329,49 @@
                             </div>
                         </div>
 
-                        <div class="p-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-xs">
-                            <span class="text-slate-500 text-[11px]">Step: District Quota Approval → <strong>Venue Desk</strong></span>
-                            <a href="{% url 'district_approvals' %}?tab=approved" class="font-bold text-teal-700 hover:underline text-[11px]">View All Approved Candidates →</a>
+                        <div class="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span class="text-slate-500 text-[11px]">Step: District Quota Approval &rarr; <strong>Venue Desk</strong></span>
+                            <a href="{% url 'district_approvals' %}?tab=approved" class="font-bold text-teal-700 hover:text-teal-900 text-[11px] flex items-center space-x-1">
+                                <span>View All Approved Candidates</span>
+                                <i data-lucide="arrow-right" class="w-3 h-3"></i>
+                            </a>
                         </div>
                     </div>
 
-                    <!-- Card 2: Pending Athletes (Awaiting District Review) -->
-                    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between">
+                    <!-- Right Card: Pending Athlete Applications Table -->
+                    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between">
                         <div>
-                            <div class="p-4 bg-amber-50/70 border-b border-amber-100 flex items-center justify-between">
+                            <div class="px-5 py-4 bg-[#fffbeb]/80 border-b border-[#fef3c7] flex items-center justify-between">
                                 <div class="flex items-center space-x-2.5">
-                                    <div class="w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center font-bold">
+                                    <div class="w-8 h-8 rounded-xl bg-[#fef3c7] text-[#b45309] flex items-center justify-center">
                                         <i data-lucide="clock" class="w-4 h-4"></i>
                                     </div>
                                     <div>
-                                        <h3 class="text-xs font-extrabold text-slate-900 uppercase tracking-wide">Pending Athlete Applications</h3>
+                                        <h3 class="text-xs font-black text-slate-900 uppercase tracking-wide">PENDING ATHLETE APPLICATIONS</h3>
                                         <p class="text-[11px] text-amber-800 font-medium">Awaiting District Association quota review</p>
                                     </div>
                                 </div>
-                                <span class="px-2.5 py-1 text-xs font-black rounded-lg bg-amber-600 text-white shadow-2xs">
+                                <span class="px-3 py-1 text-xs font-black rounded-full bg-[#d97706] text-white shadow-2xs">
                                     {{ stats.pending_athletes|default:"0" }} Pending
                                 </span>
                             </div>
 
-                            <div class="overflow-x-auto max-h-[360px] overflow-y-auto">
+                            <div class="overflow-x-auto min-h-[200px] flex flex-col justify-center">
                                 <table class="w-full text-left text-xs border-collapse">
                                     <thead>
-                                        <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/60 border-b border-slate-100">
-                                            <th class="py-2.5 px-3">Candidate</th>
-                                            <th class="py-2.5 px-3">District</th>
-                                            <th class="py-2.5 px-3">Declared Events</th>
-                                            <th class="py-2.5 px-3 text-right">Action</th>
+                                        <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider bg-slate-50/50 border-b border-slate-100">
+                                            <th class="py-3 px-4">CANDIDATE</th>
+                                            <th class="py-3 px-4">DISTRICT</th>
+                                            <th class="py-3 px-4">DECLARED EVENTS</th>
+                                            <th class="py-3 px-4 text-center">ACTION</th>
                                         </tr>
                                     </thead>
                                     <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
                                         {% for reg in pending_athletes_list %}
-                                        <tr class="hover:bg-slate-50/60 transition">
-                                            <td class="py-2.5 px-3">
-                                                <div class="font-bold text-slate-900 leading-snug">{{ reg.athlete.full_name }}</div>
-                                                <div class="text-[10px] font-mono text-slate-400">DOB: {{ reg.athlete.dob|date:"d M Y" }}</div>
-                                            </td>
-                                            <td class="py-2.5 px-3">
-                                                <span class="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
-                                                    {{ reg.athlete.district }}
-                                                </span>
-                                            </td>
-                                            <td class="py-2.5 px-3 text-slate-600 text-[11px]">
+                                        <tr class="hover:bg-slate-50/80 transition">
+                                            <td class="py-3 px-4 font-bold text-slate-900">{{ reg.athlete.full_name }}</td>
+                                            <td class="py-3 px-4 text-slate-600">{{ reg.athlete.district }}</td>
+                                            <td class="py-3 px-4 text-slate-600">
                                                 {% for entry in reg.event_entries.all %}
                                                     <span class="inline-block px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 text-[10px] font-semibold mr-1 mb-0.5">
                                                         {{ entry.event_config.get_event_type_display }}
@@ -287,18 +380,21 @@
                                                     <span class="text-slate-400 italic text-[10px]">Pending selection</span>
                                                 {% endfor %}
                                             </td>
-                                            <td class="py-2.5 px-3 text-right">
-                                                <a href="{% url 'district_approvals' %}?tab=queue" class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[11px] font-bold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 shadow-2xs transition">
-                                                    <i data-lucide="eye" class="w-3 h-3 text-teal-600"></i>
-                                                    <span>Review</span>
+                                            <td class="py-3 px-4 text-center">
+                                                <a href="{% url 'district_approvals' %}?tab=queue" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-teal-50 text-slate-500 hover:text-teal-700 inline-flex items-center justify-center transition">
+                                                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
                                                 </a>
                                             </td>
                                         </tr>
                                         {% empty %}
                                         <tr>
-                                            <td colspan="4" class="py-8 text-center text-slate-400 text-xs">
-                                                <i data-lucide="inbox" class="w-6 h-6 mx-auto text-slate-300 mb-1"></i>
-                                                <span>All athlete applications processed.</span>
+                                            <td colspan="4" class="py-12 text-center">
+                                                <!-- Inbox Empty State matching reference -->
+                                                <div class="w-12 h-12 rounded-2xl bg-purple-50 text-purple-400 mx-auto flex items-center justify-center mb-2 shadow-2xs">
+                                                    <i data-lucide="inbox" class="w-6 h-6"></i>
+                                                </div>
+                                                <div class="text-xs font-bold text-slate-900">No pending applications</div>
+                                                <div class="text-[11px] text-slate-400 mt-0.5">All athlete applications processed.</div>
                                             </td>
                                         </tr>
                                         {% endfor %}
@@ -307,106 +403,24 @@
                             </div>
                         </div>
 
-                        <div class="p-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-xs">
-                            <span class="text-slate-500 text-[11px]">Step: Registration Submission → <strong>District Review</strong></span>
-                            <a href="{% url 'district_approvals' %}?tab=queue" class="font-bold text-amber-700 hover:underline text-[11px]">Open Application Review Queue →</a>
-                        </div>
-                    </div>
-
-                </div>
-            </div>
-
-            <!-- SECTION 1: RUNNING & ACTIVE CHAMPIONSHIPS -->
-            <div class="space-y-4">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-2">
-                        <i data-lucide="trophy" class="w-5 h-5 text-[#00838f]"></i>
-                        <h2 class="text-lg font-black text-slate-900 tracking-tight">Running & Active Championships</h2>
-                        <span class="px-2.5 py-0.5 text-xs font-bold rounded-full bg-teal-50 text-teal-800 border border-teal-200">
-                            {{ running_championships.count }} Active
-                        </span>
-                    </div>
-                    <a href="{% url 'championship_create' %}" class="px-4 py-2 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center space-x-1.5">
-                        <i data-lucide="plus" class="w-4 h-4"></i>
-                        <span>Create Championship</span>
-                    </a>
-                </div>
-
-                <!-- Championship Cards Grid -->
-                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {% for champ in running_championships %}
-                    <div class="bg-white rounded-2xl border {% if championship and championship.id == champ.id %}border-[#00838f] ring-2 ring-[#00838f]/20 shadow-md{% else %}border-slate-200 shadow-2xs{% endif %} p-5 flex flex-col justify-between hover:shadow-sm transition space-y-4">
-                        <div class="space-y-3">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="flex-1">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400 uppercase">{{ champ.code }}</span>
-                                    <h3 class="text-sm font-extrabold text-slate-900 leading-snug line-clamp-2 mt-0.5">{{ champ.name }}</h3>
-                                </div>
-                                <span class="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider rounded-lg shrink-0 
-                                    {% if champ.status == 'IN_PROGRESS' %}bg-emerald-50 text-emerald-700 border border-emerald-200
-                                    {% elif champ.status == 'PUBLISHED' %}bg-teal-50 text-teal-700 border border-teal-200
-                                    {% else %}bg-slate-100 text-slate-600{% endif %}">
-                                    {{ champ.get_status_display }}
-                                </span>
-                            </div>
-
-                            <div class="space-y-1.5 text-xs text-slate-600">
-                                <div class="flex items-center space-x-2">
-                                    <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                                    <span>{{ champ.start_date|date:"d M" }} – {{ champ.end_date|date:"d M Y" }}</span>
-                                </div>
-                                <div class="flex items-center space-x-2">
-                                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                                    <span class="truncate">{{ champ.venue_name }}, {{ champ.venue_city }}</span>
-                                </div>
-                                <div class="flex items-center space-x-2">
-                                    <i data-lucide="users" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
-                                    <span><strong>{{ champ.registrations.count }}</strong> athletes enrolled</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                            {% if championship and championship.id == champ.id %}
-                            <span class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 font-bold text-xs border border-teal-200">
-                                <span class="w-2 h-2 rounded-full bg-teal-600"></span>
-                                <span>Active Context</span>
-                            </span>
-                            {% else %}
-                            <a href="{% url 'championship_switch' champ_id=champ.id %}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 font-bold text-xs transition">
-                                Switch Context
+                        <div class="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-xs">
+                            <span class="text-slate-500 text-[11px]">Step: Registration Submission &rarr; <strong>District Review</strong></span>
+                            <a href="{% url 'district_approvals' %}?tab=queue" class="font-bold text-amber-700 hover:text-amber-900 text-[11px] flex items-center space-x-1">
+                                <span>Open Application Review Queue</span>
+                                <i data-lucide="arrow-right" class="w-3 h-3"></i>
                             </a>
-                            {% endif %}
-                            <div class="flex items-center space-x-1.5">
-                                <a href="{% url 'championship_setup' champ_id=champ.id %}" class="p-2 rounded-xl text-slate-500 hover:text-[#00838f] hover:bg-slate-50 border border-slate-200 transition" title="Setup & Rules">
-                                    <i data-lucide="settings" class="w-4 h-4"></i>
-                                </a>
-                                <a href="{% url 'venue_verification' %}" class="p-2 rounded-xl text-slate-500 hover:text-[#00838f] hover:bg-slate-50 border border-slate-200 transition" title="Venue Verification">
-                                    <i data-lucide="map-pin" class="w-4 h-4"></i>
-                                </a>
-                                <a href="{% url 'master_roll' %}" class="p-2 rounded-xl text-slate-500 hover:text-[#00838f] hover:bg-slate-50 border border-slate-200 transition" title="Master Roll">
-                                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-                                </a>
-                            </div>
                         </div>
                     </div>
-                    {% empty %}
-                    <div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
-                        <i data-lucide="trophy" class="w-10 h-10 text-slate-300 mx-auto"></i>
-                        <p class="text-sm font-semibold text-slate-600">No active championships created yet.</p>
-                        <a href="{% url 'championship_create' %}" class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-[#00838f] text-white text-xs font-bold shadow-xs">
-                            <i data-lucide="plus" class="w-4 h-4"></i>
-                            <span>Create First Championship</span>
-                        </a>
-                    </div>
-                    {% endfor %}
+
                 </div>
+
             </div>
 
-            <!-- SECTION 2: LIVE COMPETITION OPERATIONS DESK -->
-            <div class="space-y-4">
+        
+            <!-- SECTION 2: ACTIVE COMPETITION & FIELD OPERATIONS (Quick Action Desks) -->
+            <div class="space-y-4 pt-4">
                 <div class="flex items-center justify-between">
-                    <div class="flex items-center space-x-2">
+                    <div class="flex items-center space-x-2.5">
                         <i data-lucide="activity" class="w-5 h-5 text-teal-700"></i>
                         <h2 class="text-lg font-black text-slate-900 tracking-tight">Active Competition & Field Operations</h2>
                     </div>
@@ -415,99 +429,99 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                     <!-- Op Card 1: Universal District Draw -->
-                    <a href="{% url 'district_draw' %}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'district_draw' %}" class="bg-gradient-to-br from-[#f0fdfa] via-white to-white p-5 rounded-3xl border border-[#99f6e4]/80 hover:border-teal-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-teal-50 text-[#00838f] flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-teal-50 text-teal-700 border border-teal-200 flex items-center justify-center font-bold">
                                 <i data-lucide="shuffle" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full uppercase">Universal</span>
+                            <span class="text-[10px] font-bold text-teal-700 bg-teal-50 border border-teal-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">Universal</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-[#00838f] transition">Championship District Draw</h3>
-                            <p class="text-xs text-slate-500 mt-1">Universal 1–33 district lottery draw determining competitor start numbers across all events.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-teal-700 transition">Championship District Draw</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Universal 1–33 district lottery draw determining competitor start numbers across all events.</p>
                         </div>
                     </a>
 
                     <!-- Op Card 2: Master Roll Generation -->
-                    <a href="{% url 'master_roll' %}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'master_roll' %}" class="bg-gradient-to-br from-[#eff6ff] via-white to-white p-5 rounded-3xl border border-[#bfdbfe]/80 hover:border-blue-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-700 border border-blue-200 flex items-center justify-center font-bold">
                                 <i data-lucide="clipboard-list" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full uppercase">Official Print</span>
+                            <span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">Official Print</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-blue-700 transition">Master Roll Generation</h3>
-                            <p class="text-xs text-slate-500 mt-1">Event, Category, Gender and Round rolls sorted by lottery with optional signature column.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-blue-700 transition">Master Roll Generation</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Event, Category, Gender and Round rolls sorted by lottery with optional signature column.</p>
                         </div>
                     </a>
 
                     <!-- Op Card 3: Venue Verification Desk -->
-                    <a href="{% url 'venue_verification' %}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'venue_verification' %}" class="bg-gradient-to-br from-[#fffbeb] via-white to-white p-5 rounded-3xl border border-[#fde68a]/80 hover:border-amber-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center font-bold">
                                 <i data-lucide="map-pin" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full uppercase">Check-in</span>
+                            <span class="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">Check-in</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-amber-700 transition">Venue Verification & Exceptions</h3>
-                            <p class="text-xs text-slate-500 mt-1">Athlete biometric/document checks, attendance, and CD/Admin authorized exception logging.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-amber-700 transition">Venue Verification & Exceptions</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Athlete biometric/document checks, attendance, and CD/Admin authorized exception logging.</p>
                         </div>
                     </a>
 
                     <!-- Op Card 4: Judging & Chief Review -->
-                    <a href="{% url 'scoring_chief_judge' %}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'scoring_chief_judge' %}" class="bg-gradient-to-br from-[#f5f3ff] via-white to-white p-5 rounded-3xl border border-[#ddd6fe]/80 hover:border-purple-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-purple-50 text-purple-700 border border-purple-200 flex items-center justify-center font-bold">
                                 <i data-lucide="check-check" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full uppercase">Judging Review</span>
+                            <span class="text-[10px] font-bold text-purple-700 bg-purple-50 border border-purple-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">Judging Review</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-purple-700 transition">Judging & Chief Review Desk</h3>
-                            <p class="text-xs text-slate-500 mt-1">Inspect D1-D4 marks, Evaluator validity, and authorize provisional score publication.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-purple-700 transition">Judging & Chief Review Desk</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Inspect D1-D4 marks, Evaluator validity, and authorize provisional score publication.</p>
                         </div>
                     </a>
 
                     <!-- Op Card 5: CD Correction & Scorelock -->
-                    <a href="{% url 'cd_corrections' %}" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'cd_corrections' %}" class="bg-gradient-to-br from-[#fff1f2] via-white to-white p-5 rounded-3xl border border-[#fecdd3]/80 hover:border-rose-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center font-bold">
                                 <i data-lucide="shield-alert" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full uppercase">CD Restricted</span>
+                            <span class="text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">CD Restricted</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-rose-700 transition">CD Correction & Finalization</h3>
-                            <p class="text-xs text-slate-500 mt-1">Full athlete dossier inspection, judge resubmission grants with recorded reasons, and finalization.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-rose-700 transition">CD Correction & Finalization</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">Full athlete dossier inspection, judge resubmission grants with recorded reasons, and finalization.</p>
                         </div>
                     </a>
 
                     <!-- Op Card 6: Multi-Arena Live Big Screen -->
-                    <a href="{% url 'public_live_display' %}" target="_blank" class="bg-white p-5 rounded-2xl border border-slate-200 hover:border-[#00838f] hover:shadow-xs transition group space-y-3">
+                    <a href="{% url 'public_live_display' %}" target="_blank" class="bg-gradient-to-br from-[#ecfdf5] via-white to-white p-5 rounded-3xl border border-[#a7f3d0]/80 hover:border-emerald-500 hover:shadow-xs transition group space-y-3 flex flex-col justify-between">
                         <div class="flex items-center justify-between">
-                            <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center font-bold">
                                 <i data-lucide="tv" class="w-5 h-5"></i>
                             </div>
-                            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full uppercase">Live Arena</span>
+                            <span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full uppercase tracking-wider">Live Arena</span>
                         </div>
                         <div>
-                            <h3 class="font-extrabold text-sm text-slate-900 group-hover:text-emerald-700 transition">Live Arena Score Display</h3>
-                            <p class="text-xs text-slate-500 mt-1">100% viewport live arena scoreboard with current performer and top-3 gold/silver/bronze badges.</p>
+                            <h3 class="font-black text-sm text-slate-900 group-hover:text-emerald-700 transition">Live Arena Score Display</h3>
+                            <p class="text-xs text-slate-500 mt-1 leading-relaxed">100% viewport live arena scoreboard with current performer and top-3 gold/silver/bronze badges.</p>
                         </div>
                     </a>
                 </div>
             </div>
 
             <!-- SECTION 3: RECENT AUDIT LOGS -->
-            <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
+            <div class="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-xs space-y-4">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div class="flex items-center space-x-2">
-                        <i data-lucide="history" class="w-4 h-4 text-slate-500"></i>
-                        <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide">Recent Operations & Audit Log</h2>
+                    <div class="flex items-center space-x-2.5">
+                        <i data-lucide="history" class="w-5 h-5 text-teal-700"></i>
+                        <h2 class="text-sm font-black text-slate-900 uppercase tracking-wide">Recent Operations & Audit Log</h2>
                     </div>
-                    <a href="{% url 'users_and_permissions' %}?tab=history" class="text-xs font-bold text-[#00838f] hover:underline flex items-center space-x-1">
+                    <a href="{% url 'users_and_permissions' %}?tab=history" class="text-xs font-bold text-teal-700 hover:text-teal-900 flex items-center space-x-1">
                         <span>View Full Audit History</span>
                         <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
                     </a>
@@ -516,26 +530,26 @@
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
                         <thead>
-                            <tr class="text-[11px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-2">
-                                <th class="py-2 px-3">Timestamp</th>
-                                <th class="py-2 px-3">Action</th>
-                                <th class="py-2 px-3">Operator</th>
-                                <th class="py-2 px-3">Entity Scoped</th>
-                                <th class="py-2 px-3">Details</th>
+                            <tr class="text-[11px] font-black text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-2">
+                                <th class="py-2.5 px-3">Timestamp</th>
+                                <th class="py-2.5 px-3">Action</th>
+                                <th class="py-2.5 px-3">Operator</th>
+                                <th class="py-2.5 px-3">Entity Scoped</th>
+                                <th class="py-2.5 px-3">Details</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 font-medium text-slate-700">
                             {% for log in recent_logs %}
                             <tr class="hover:bg-slate-50/70 transition">
-                                <td class="py-2.5 px-3 text-slate-500 font-mono text-[11px]">{{ log.timestamp|date:"d M H:i" }}</td>
-                                <td class="py-2.5 px-3 font-bold text-slate-900">{{ log.action }}</td>
-                                <td class="py-2.5 px-3 text-slate-800">{% if log.user %}{{ log.user.full_name|default:log.user.email }}{% else %}System{% endif %}</td>
-                                <td class="py-2.5 px-3 font-mono text-[11px] text-[#00838f]">{{ log.resource_type }} #{{ log.resource_id }}</td>
-                                <td class="py-2.5 px-3 text-slate-500 max-w-xs truncate">{{ log.details|default:"-" }}</td>
+                                <td class="py-3 px-3 text-slate-500 font-mono text-[11px]">{{ log.timestamp|date:"d M H:i" }}</td>
+                                <td class="py-3 px-3 font-bold text-slate-900">{{ log.action }}</td>
+                                <td class="py-3 px-3 text-slate-800">{% if log.user %}{{ log.user.full_name|default:log.user.email }}{% else %}System{% endif %}</td>
+                                <td class="py-3 px-3 font-mono text-[11px] text-teal-700 font-bold">{{ log.resource_type|default:log.entity_type }} #{{ log.resource_id|default:log.entity_id }}</td>
+                                <td class="py-3 px-3 text-slate-500 max-w-xs truncate">{{ log.details|default:"-" }}</td>
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="5" class="py-4 text-center text-slate-400 text-xs">No recent audit log entries recorded.</td>
+                                <td colspan="5" class="py-8 text-center text-slate-400 text-xs">No recent audit log entries recorded.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -544,7 +558,7 @@
             </div>
 
             <!-- Page Footer -->
-            <footer class="pt-4 pb-2 border-t border-slate-200/60 flex items-center justify-between text-xs text-slate-400">
+            <footer class="pt-6 pb-2 border-t border-slate-200/60 flex items-center justify-between text-xs text-slate-400">
                 <div>
                     TYSA Score • Telangana Yogasana Sports Association
                 </div>

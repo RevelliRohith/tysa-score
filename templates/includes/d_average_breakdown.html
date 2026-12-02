@@ -16,7 +16,7 @@
         </div>
     </button>
 
-    <div id="d-breakdown-panel" class="border-t border-slate-200 p-5 space-y-4 bg-slate-50/50">
+    <div id="d-breakdown-panel" class="hidden border-t border-slate-200 p-5 space-y-4 bg-slate-50/50">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-600 gap-2">
             <span>Official Rule: Highest and lowest full judge totals are trimmed; remaining retained judge totals are averaged.</span>
             {% if score_calc.panel_trim_details.formula_display %}
@@ -41,13 +41,15 @@
                         <th class="py-2.5 px-3 w-12 text-center">#</th>
                         <th class="py-2.5 px-3 min-w-[140px]">Asana Code & Name</th>
                         <th class="py-2.5 px-3 w-14 text-center">BV</th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D1</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D2</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D3</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D4</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
-                        <th class="py-2.5 px-3 min-w-[75px] text-right"><span class="block text-slate-800">D5</span><span class="text-[9px] font-normal text-slate-400 block tracking-normal lowercase">marks / &times;bv</span></th>
+                        <th class="py-2.5 px-3 w-16 text-right">D1</th>
+                        <th class="py-2.5 px-3 w-16 text-right">D2</th>
+                        <th class="py-2.5 px-3 w-16 text-right">D3</th>
+                        <th class="py-2.5 px-3 w-16 text-right">D4</th>
+                        <th class="py-2.5 px-3 w-16 text-right">D5</th>
                         <th class="py-2.5 px-3 w-28 text-center bg-sky-50/60 border-l border-r border-sky-100">Time Judge</th>
-                        <th class="py-2.5 px-3 w-28 text-center bg-amber-50/60">Evaluator</th>
+                        <th class="py-2.5 px-3 w-28 text-center bg-amber-50/60 border-r border-amber-100">Evaluator</th>
+                        <th class="py-2.5 px-3 w-20 text-right">D Mean</th>
+                        <th class="py-2.5 px-3 w-20 text-right font-black">Net Total</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-800">
@@ -73,70 +75,46 @@
                         <td class="py-2.5 px-3 text-center text-slate-600 font-bold">
                             {{ row.bv }}
                         </td>
-                        <td class="py-2.5 px-3 text-right font-mono">
-                            <span class="text-xs font-black block {% if row.d1_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
-                                {{ row.d1_exec|default:row.d1_raw|stringformat:".2f" }}
-                            </span>
-                            <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
-                                {% if row.is_invalid %}0.000{% else %}{{ row.d1|stringformat:".3f" }}{% endif %}
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="{% if row.d1_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
+                                {{ row.d1|stringformat:".2f" }}
                             </span>
                         </td>
-                        <td class="py-2.5 px-3 text-right font-mono">
-                            <span class="text-xs font-black block {% if row.d2_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
-                                {{ row.d2_exec|default:row.d2_raw|stringformat:".2f" }}
-                            </span>
-                            <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
-                                {% if row.is_invalid %}0.000{% else %}{{ row.d2|stringformat:".3f" }}{% endif %}
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="{% if row.d2_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
+                                {{ row.d2|stringformat:".2f" }}
                             </span>
                         </td>
-                        <td class="py-2.5 px-3 text-right font-mono">
-                            <span class="text-xs font-black block {% if row.d3_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
-                                {{ row.d3_exec|default:row.d3_raw|stringformat:".2f" }}
-                            </span>
-                            <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
-                                {% if row.is_invalid %}0.000{% else %}{{ row.d3|stringformat:".3f" }}{% endif %}
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="{% if row.d3_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
+                                {{ row.d3|stringformat:".2f" }}
                             </span>
                         </td>
-                        <td class="py-2.5 px-3 text-right font-mono">
-                            <span class="text-xs font-black block {% if row.d4_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
-                                {{ row.d4_exec|default:row.d4_raw|stringformat:".2f" }}
-                            </span>
-                            <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
-                                {% if row.is_invalid %}0.000{% else %}{{ row.d4|stringformat:".3f" }}{% endif %}
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="{% if row.d4_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
+                                {{ row.d4|stringformat:".2f" }}
                             </span>
                         </td>
-                        <td class="py-2.5 px-3 text-right font-mono">
-                            <span class="text-xs font-black block {% if row.d5_dropped %}line-through text-slate-400{% elif row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}" title="Actual Marks Entered">
-                                {{ row.d5_exec|default:row.d5_raw|stringformat:".2f" }}
-                            </span>
-                            <span class="block text-[10px] font-bold text-teal-700" title="Effective Score (&times;BV)">
-                                {% if row.is_invalid %}0.000{% else %}{{ row.d5|stringformat:".3f" }}{% endif %}
+                        <td class="py-2.5 px-3 text-right">
+                            <span class="{% if row.d5_dropped %}line-through text-slate-400{% else %}text-slate-900 font-bold{% endif %}">
+                                {{ row.d5|default:"0.00"|stringformat:".2f" }}
                             </span>
                         </td>
                         <!-- Time Judge column -->
                         <td class="py-2.5 px-3 text-center bg-sky-50/40 border-l border-r border-sky-100 font-sans">
-                            {% if row.time_hold is not None or row.time_hold_2 is not None %}
-                                {% if row.time_hold_2 is not None %}
-                                <div class="flex items-center justify-center space-x-1.5 font-mono text-[10px]">
-                                    <span class="px-1 py-0.5 rounded {% if row.time_hold and row.time_hold >= 5 %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-600{% endif %}" title="Time Judge 1">T1: {{ row.time_hold|default:"0" }}s</span>
-                                    <span class="px-1 py-0.5 rounded {% if row.time_hold_2 and row.time_hold_2 >= 5 %}bg-teal-100 text-teal-800{% else %}bg-slate-100 text-slate-600{% endif %}" title="Time Judge 2">T2: {{ row.time_hold_2|default:"0" }}s</span>
-                                </div>
-                                {% else %}
-                                <div class="font-mono font-bold {% if row.time_hold < 5 %}text-rose-600{% else %}text-sky-900{% endif %}">
+                            {% if row.time_hold is not None %}
+                                <div class="font-mono font-bold {% if row.time_hold < 10 %}text-rose-600{% else %}text-sky-900{% endif %}">
                                     {{ row.time_hold }}s
                                 </div>
-                                {% endif %}
-                                {% if score_calc.is_traditional %}
-                                <div class="text-[10px] text-slate-500 font-mono mt-0.5">
+                                <div class="text-[10px] text-slate-500 font-mono">
                                     Contrib: {{ row.time_contrib|default:"0.00" }}
                                 </div>
-                                {% endif %}
                             {% else %}
                                 <span class="text-slate-400">—</span>
                             {% endif %}
                         </td>
                         <!-- Evaluator column -->
-                        <td class="py-2.5 px-3 text-center bg-amber-50/40 font-sans">
+                        <td class="py-2.5 px-3 text-center bg-amber-50/40 border-r border-amber-100 font-sans">
                             {% if row.is_eval_valid == False %}
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-100 text-rose-800 border border-rose-300" title="{{ row.eval_reason }}">
                                     Invalid
@@ -152,10 +130,16 @@
                                 <span class="text-slate-400">—</span>
                             {% endif %}
                         </td>
+                        <td class="py-2.5 px-3 text-right font-bold text-teal-800">
+                            {{ row.trimmed_mean|stringformat:".3f" }}
+                        </td>
+                        <td class="py-2.5 px-3 text-right font-black {% if row.is_invalid %}text-rose-600{% else %}text-slate-900{% endif %}">
+                            {{ row.net_item_score|stringformat:".3f" }}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="10" class="py-6 text-center text-slate-400 italic font-sans">
+                        <td colspan="12" class="py-6 text-center text-slate-400 italic font-sans">
                             No individual asana mark breakdown recorded yet.
                         </td>
                     </tr>
@@ -164,35 +148,17 @@
                 {% if score_calc.d_matrix %}
                 <tfoot>
                     <tr class="bg-slate-100 font-bold text-slate-900 border-t-2 border-slate-300 font-mono text-xs">
-                        <td colspan="3" class="py-3 px-3 uppercase text-[10px] tracking-wider font-sans">Judge Totals</td>
+                        <td colspan="3" class="py-3 px-3 uppercase text-[10px] tracking-wider font-sans">Composite D Totals & Trimmed Mean</td>
                         <td class="py-3 px-3 text-right">{{ score_calc.d1_total|stringformat:".2f" }}</td>
                         <td class="py-3 px-3 text-right">{{ score_calc.d2_total|stringformat:".2f" }}</td>
                         <td class="py-3 px-3 text-right">{{ score_calc.d3_total|stringformat:".2f" }}</td>
                         <td class="py-3 px-3 text-right">{{ score_calc.d4_total|stringformat:".2f" }}</td>
-                        <td class="py-3 px-3 text-right">{{ score_calc.d5_total|stringformat:".2f" }}</td>
-                        <td colspan="2" class="py-3 px-3 text-right text-xs font-sans font-bold text-slate-700">
-                            {% if score_calc.penalties > 0 %}
-                            <span class="text-rose-700">Penalties: -{{ score_calc.penalties|stringformat:".3f" }}</span>
-                            {% else %}
-                            <span class="text-slate-500">Penalties: 0.000</span>
-                            {% endif %}
+                        <td class="py-3 px-3 text-right">{{ score_calc.d5_total|default:"0.00"|stringformat:".2f" }}</td>
+                        <td colspan="2" class="py-3 px-3 text-center text-[10px] font-sans font-bold text-slate-600">
+                            Penalties: {% if score_calc.penalties > 0 %}<span class="text-rose-700">-{{ score_calc.penalties|stringformat:".3f" }}</span>{% else %}0.000{% endif %}
                         </td>
-                    </tr>
-                    <tr class="bg-teal-50/80 font-bold text-teal-950 border-t border-teal-200 font-mono text-xs">
-                        <td colspan="8" class="py-2.5 px-3 uppercase text-[10px] tracking-wider font-sans text-teal-900">
-                            Official COP Retained D Average (Extreme High & Low Trimmed)
-                        </td>
-                        <td colspan="2" class="py-2.5 px-3 text-right font-black text-teal-900 text-sm">
-                            {{ score_calc.retained_d|stringformat:".3f" }}
-                        </td>
-                    </tr>
-                    <tr class="bg-emerald-500 text-white font-bold border-t border-emerald-600 font-mono text-xs">
-                        <td colspan="8" class="py-2.5 px-3 uppercase text-[11px] tracking-wider font-sans font-black">
-                            Final Composite Score
-                        </td>
-                        <td colspan="2" class="py-2.5 px-3 text-right font-black text-base">
-                            {{ score_calc.provisional_total|stringformat:".3f" }}
-                        </td>
+                        <td class="py-3 px-3 text-right font-black text-teal-900 text-sm">{{ score_calc.retained_d|stringformat:".3f" }}</td>
+                        <td class="py-3 px-3 text-right font-black text-emerald-900 text-sm">{{ score_calc.provisional_total|stringformat:".3f" }}</td>
                     </tr>
                 </tfoot>
                 {% endif %}

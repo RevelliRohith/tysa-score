@@ -6,19 +6,100 @@
 {% block content %}
 <div class="max-w-[1400px] mx-auto">
 
-    <!-- Page Header -->
-    <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-            <h1 class="text-2xl font-black text-slate-900 tracking-tight">Users & Permissions</h1>
-            <p class="text-xs text-slate-500 font-medium mt-0.5">Manage operational staff and universal scoped assignments.</p>
+    <!-- Hero Header Banner matching Dashboard visual structure -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch mb-6">
+        
+        <!-- Hero Banner (Left 6 Cols) -->
+        <div class="lg:col-span-6 bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs flex flex-col justify-between min-h-[170px]">
+            <div>
+                <span class="text-[10px] font-black uppercase text-teal-700 tracking-wider block">ACCESS CONTROL & SECURITY</span>
+                <h1 class="text-3xl font-black text-slate-900 tracking-tight mt-1">Users & Permissions</h1>
+                <p class="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
+                    Manage system administrators, district officials, competition directors, and scoped roles with audit traceability.
+                </p>
+            </div>
+            
+            <div class="pt-4 flex items-center space-x-2">
+                <button type="button" onclick="openAssignDrawer()" 
+                    class="px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-xs transition flex items-center space-x-1.5 shrink-0">
+                    <i data-lucide="plus" class="w-3.5 h-3.5 text-teal-400"></i>
+                    <span>+ Assign Management Role</span>
+                </button>
+            </div>
         </div>
-        <div class="flex items-center space-x-2">
-            <button type="button" onclick="openAssignDrawer()" 
-                class="px-4 py-2 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center space-x-1.5 shrink-0">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>Assign management role</span>
-            </button>
+
+        <!-- 4 Metric Cards (Right 6 Cols in 2x2 Grid) -->
+        <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            
+            <!-- Card 1: Staff Members -->
+            <a href="?tab=staff" class="bg-gradient-to-br from-[#f0f7ff] via-white to-white rounded-3xl p-5 border border-[#bfdbfe]/80 shadow-xs hover:border-blue-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#eff6ff] text-[#2563eb] border border-[#bfdbfe] flex items-center justify-center font-bold">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-slate-900 leading-none">{{ users.count }}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Management Staff</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-blue-700 font-semibold">
+                    Authorized operator profiles
+                </div>
+            </a>
+
+            <!-- Card 2: Role Assignments -->
+            <a href="?tab=assignments" class="bg-gradient-to-br from-[#ecfdf5] via-white to-white rounded-3xl p-5 border border-[#a7f3d0]/80 shadow-xs hover:border-emerald-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#ecfdf5] text-[#059669] border border-[#a7f3d0] flex items-center justify-center font-bold">
+                        <i data-lucide="shield" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-emerald-800 leading-none">{{ all_scoped_roles.count }}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Role Grants</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-emerald-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span>Scoped workspace roles</span>
+                </div>
+            </a>
+
+            <!-- Card 3: District Admins -->
+            <div class="bg-gradient-to-br from-[#fffbeb] via-white to-white rounded-3xl p-5 border border-[#fde68a]/80 shadow-xs flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#fffbeb] text-[#b45309] border border-[#fde68a] flex items-center justify-center font-bold">
+                        <i data-lucide="map-pin" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-amber-900 leading-none">33</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Telangana Districts</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-amber-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    <span>Universal quota desk</span>
+                </div>
+            </div>
+
+            <!-- Card 4: Audit & Log -->
+            <a href="?tab=history" class="bg-gradient-to-br from-[#f5f3ff] via-white to-white rounded-3xl p-5 border border-[#ddd6fe]/80 shadow-xs hover:border-purple-400 transition flex flex-col justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 rounded-2xl bg-[#f5f3ff] text-[#7c3aed] border border-[#ddd6fe] flex items-center justify-center font-bold">
+                        <i data-lucide="history" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="text-2xl font-black text-purple-900 leading-none">Log</div>
+                        <div class="text-[11px] font-semibold text-slate-500 mt-1">Audit History</div>
+                    </div>
+                </div>
+                <div class="mt-3 pt-2 border-t border-slate-100 text-[10px] text-purple-700 font-bold flex items-center space-x-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                    <span>Real-time access trace</span>
+                </div>
+            </a>
+
         </div>
+
     </div>
 
     <!-- 3 Tabs Navigation -->
@@ -39,11 +120,11 @@
         </div>
     </div>
 
-    <!-- Main Grid: Content Area & Drawer -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+    <!-- Main Content Area (Full Width, Drawer is Fixed Slide-Over) -->
+    <div class="w-full space-y-5">
 
-        <!-- Left Main Area (8 Cols) -->
-        <div class="lg:col-span-8 space-y-5">
+        <!-- Left Main Area -->
+        <div class="w-full space-y-5">
 
             <!-- Blue Notice Banner -->
             <div class="bg-[#f0f9ff] border border-[#bae6fd] rounded-xl p-3.5 flex items-center space-x-3 text-xs text-[#0369a1]">
@@ -55,7 +136,7 @@
 
             {% if tab == 'staff' %}
             <!-- TAB 1: MANAGEMENT STAFF -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-3 rounded-3xl border border-slate-200/90 shadow-xs">
                 <div class="relative flex-1">
                     <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
                     <input type="text" id="staffFilterInput" onkeyup="filterStaffTable()" placeholder="Search staff by name or email" 
@@ -63,14 +144,14 @@
                 </div>
                 <div class="flex items-center space-x-2">
                     <button type="button" onclick="openAssignDrawer()" 
-                        class="px-3.5 py-2 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center space-x-1.5 shrink-0">
+                        class="px-3.5 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition flex items-center space-x-1.5 shrink-0">
                         <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                         <span>Add staff</span>
                     </button>
                 </div>
             </div>
 
-            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse" id="staffTable">
                         <thead>
@@ -134,7 +215,7 @@
                                 </td>
                                 <td class="py-3.5 px-4 text-right">
                                     <button onclick="editStaffRole('{{ u.id }}', '{{ u.full_name|escapejs }}', '{{ u.email|escapejs }}')" 
-                                        class="px-3 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg shadow-2xs transition inline-flex items-center space-x-1.5">
+                                        class="px-3 py-1 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg shadow-xs transition inline-flex items-center space-x-1.5">
                                         <i data-lucide="edit-2" class="w-3 h-3 text-slate-400"></i>
                                         <span>Assign / Edit</span>
                                     </button>
@@ -154,14 +235,14 @@
 
             {% elif tab == 'assignments' %}
             <!-- TAB 2: ROLE ASSIGNMENTS -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
                 <div class="p-4 border-b border-slate-100 flex items-center justify-between">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900 tracking-tight">Active Scoped Role Grants</h3>
                         <p class="text-xs text-slate-500 font-medium">All active operational roles and scopes currently registered in the database.</p>
                     </div>
                     <button type="button" onclick="openAssignDrawer()" 
-                        class="px-3 py-1.5 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center space-x-1">
+                        class="px-3 py-1.5 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition flex items-center space-x-1">
                         <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                         <span>New Role Assignment</span>
                     </button>
@@ -227,7 +308,7 @@
 
             {% elif tab == 'history' %}
             <!-- TAB 3: ACCESS HISTORY & AUDIT LOG -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div class="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
                 <div class="p-4 border-b border-slate-100">
                     <h3 class="text-sm font-extrabold text-slate-900 tracking-tight">Security & Role Access History</h3>
                     <p class="text-xs text-slate-500 font-medium">Immutable audit trail of staff creation, role grants, modifications, and revocations.</p>
@@ -250,8 +331,8 @@
                                     {{ log.timestamp|date:"Y-m-d H:i:s" }}
                                 </td>
                                 <td class="py-3 px-4">
-                                    <div class="font-bold text-slate-900">{% if log.user %}{{ log.user.full_name|default:log.user.email }}{% else %}System{% endif %}</div>
-                                    <div class="text-[10px] text-slate-400 font-mono">{% if log.user %}{{ log.user.email }}{% endif %}</div>
+                                    <div class="font-bold text-slate-900">{{ log.user.full_name|default:log.user.email|default:"System" }}</div>
+                                    <div class="text-[10px] text-slate-400 font-mono">{{ log.user.email }}</div>
                                 </td>
                                 <td class="py-3 px-4">
                                     <span class="inline-block px-2 py-0.5 text-[10px] font-black uppercase rounded 
@@ -292,9 +373,9 @@
 
         </div>
 
-        <!-- Right Side: Assign Management Role Drawer (4 Cols) -->
-        <div id="assignRoleDrawer" class="lg:col-span-4 space-y-4">
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-5 sticky top-24">
+        <!-- Right Side: Assign Management Role Slide-Over Drawer -->
+        <div id="assignRoleDrawer" class="hidden fixed inset-y-0 right-0 z-50 w-full max-w-md bg-white shadow-2xl border-l border-slate-200 overflow-y-auto p-6 space-y-4">
+            <div class="space-y-5">
                 <div class="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div>
                         <h3 class="text-sm font-extrabold text-slate-900 tracking-tight" id="drawerHeading">Assign management role</h3>
@@ -313,7 +394,7 @@
                     <!-- Select Existing Staff User OR Create New -->
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">Select Existing Staff (Optional)</label>
-                        <select id="existingStaffSelect" onchange="onExistingStaffSelected(this)" class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-medium text-slate-800 shadow-2xs">
+                        <select id="existingStaffSelect" onchange="onExistingStaffSelected(this)" class="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-medium text-slate-800 shadow-xs">
                             <option value="">— Or enter new staff details below —</option>
                             {% for su in all_staff_users %}
                             <option value="{{ su.id }}" data-name="{{ su.full_name }}" data-email="{{ su.email }}">{{ su.full_name|default:su.email }} ({{ su.email }})</option>
@@ -324,18 +405,18 @@
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">Staff member full name</label>
                         <input type="text" name="full_name" id="drawerFullName" required placeholder="Enter staff name"
-                            class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-2xs">
+                            class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-xs">
                     </div>
 
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">Staff email address</label>
                         <input type="email" name="email" id="drawerEmail" required placeholder="name@tysa.org"
-                            class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-2xs">
+                            class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-xs">
                     </div>
 
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">Role <span class="text-rose-500">*</span></label>
-                        <select name="role" id="drawerRole" required class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-semibold text-slate-800 shadow-2xs">
+                        <select name="role" id="drawerRole" required class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-semibold text-slate-800 shadow-xs">
                             <option value="">Select role ▾</option>
                             {% for r_code, r_name in roles %}
                             <option value="{{ r_code }}">{{ r_name }}</option>
@@ -345,7 +426,7 @@
 
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">Championship Scope</label>
-                        <select name="championship_id" id="drawerChampionship" class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-semibold text-slate-800 shadow-2xs">
+                        <select name="championship_id" id="drawerChampionship" class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none font-semibold text-slate-800 shadow-xs">
                             <option value="{{ championship.id }}">{{ championship.name|default:"Telangana State Championship 2026" }}</option>
                             {% for c in all_championships %}
                                 {% if c.id != championship.id %}
@@ -358,7 +439,7 @@
 
                     <div>
                         <label class="block text-xs font-bold text-slate-700 mb-1.5">District (for District Users)</label>
-                        <select name="district" id="drawerDistrict" class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-2xs">
+                        <select name="district" id="drawerDistrict" class="w-full px-3.5 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:border-teal-500 outline-none shadow-xs">
                             <option value="">Select district (if District User) ▾</option>
                             {% for d in districts %}
                             <option value="{{ d }}">{{ d }}</option>
@@ -374,11 +455,11 @@
 
                     <div class="flex items-center space-x-3 pt-2">
                         <button type="button" onclick="closeAssignDrawer()" 
-                            class="flex-1 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 rounded-xl border border-slate-200 shadow-2xs transition">
+                            class="flex-1 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 rounded-xl border border-slate-200 shadow-xs transition">
                             Cancel
                         </button>
                         <button type="submit" 
-                            class="flex-1 py-2 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition">
+                            class="flex-1 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs transition">
                             Save assignment
                         </button>
                     </div>

@@ -4,32 +4,27 @@
 {% block title %}Competition Director Dashboard — TYSA Score{% endblock %}
 
 {% block content %}
-<div class="space-y-6 max-w-7xl mx-auto pb-12">
-    <!-- Top Header -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200 gap-4">
+<div class="space-y-6 max-w-[1400px] mx-auto pb-12">
+    <!-- Hero Banner matching Dashboard -->
+    <div class="bg-gradient-to-r from-white via-white/95 to-teal-50/50 rounded-3xl p-7 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-            <div class="flex items-center gap-2">
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-teal-800 border border-teal-200">
-                    Competition Director
-                </span>
-                <span class="text-xs text-slate-400 font-semibold">• Championship Operations & Governance</span>
-            </div>
-            <h1 class="text-2xl lg:text-3xl font-black text-slate-900 tracking-tight mt-1">
+            <span class="text-[10px] font-black uppercase text-teal-700 tracking-wider block">COMPETITION DIRECTOR • CHAMPIONSHIP OPERATIONS</span>
+            <h1 class="text-3xl font-black text-slate-900 tracking-tight mt-1">
                 Competition Director Dashboard
             </h1>
-            <p class="text-xs text-slate-500 mt-0.5">
+            <p class="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
                 Championship readiness, technical operational oversight, lottery draws, and judicial administration for
                 <strong class="text-slate-800">{{ championship.name }}</strong>.
             </p>
         </div>
 
-        <div class="flex items-center gap-2">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold {% if championship.status == 'IN_PROGRESS' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-700{% endif %}">
+        <div class="flex items-center gap-2 shrink-0">
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold {% if championship.status == 'IN_PROGRESS' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-slate-100 text-slate-700 border border-slate-200{% endif %}">
                 <span class="w-2 h-2 rounded-full {% if championship.status == 'IN_PROGRESS' %}bg-emerald-500 animate-pulse{% else %}bg-slate-400{% endif %}"></span>
                 Status: {{ championship.get_status_display }}
             </span>
-            <a href="{% url 'cd_corrections' %}" class="px-4 py-2 bg-[#0d5c58] hover:bg-[#09403d] text-white text-xs font-bold rounded-lg shadow-xs transition inline-flex items-center gap-1.5">
-                <i data-lucide="key" class="w-3.5 h-3.5"></i>
+            <a href="{% url 'cd_corrections' %}" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition inline-flex items-center gap-1.5">
+                <i data-lucide="key" class="w-3.5 h-3.5 text-teal-400"></i>
                 <span>Correction Desk</span>
             </a>
         </div>
@@ -91,16 +86,10 @@
                     <div>Cleared Athletes: <strong class="text-slate-900">{{ cleared_athletes }}</strong></div>
                 </div>
             </div>
-            <div class="grid grid-cols-2 gap-2 mt-2">
-                <a href="{% url 'master_roll' %}" class="py-2 bg-teal-800 hover:bg-teal-900 text-white text-xs font-bold rounded-lg inline-flex items-center justify-center gap-1 transition shadow-xs">
-                    <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i>
-                    <span>Master Rolls</span>
-                </a>
-                <a href="{% url 'district_draw' %}" class="py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center justify-center gap-1 transition">
-                    <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
-                    <span>Lottery Draw</span>
-                </a>
-            </div>
+            <a href="{% url 'district_draw' %}" class="w-full py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold rounded-lg border border-slate-200 inline-flex items-center justify-center gap-1 transition">
+                <span>Manage District Draw</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </a>
         </div>
 
         <!-- 2. Panel Assignments -->

@@ -42,19 +42,45 @@
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
         body { font-family: 'Plus Jakarta Sans', sans-serif; }
         
-        /* Sleek scrollbar for sidebar */
+        /* Global Sleek Scrollbar */
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: #cbd5e1 transparent;
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+            transition: background 0.2s;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Sleek scrollbar for dark teal sidebar */
+        #adminSidebarNav {
+            scrollbar-width: thin;
+            scrollbar-color: rgba(20, 184, 166, 0.3) transparent;
+        }
         #adminSidebarNav::-webkit-scrollbar {
-            width: 4px;
+            width: 5px;
         }
         #adminSidebarNav::-webkit-scrollbar-track {
             background: transparent;
         }
         #adminSidebarNav::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
-            border-radius: 4px;
+            background: rgba(20, 184, 166, 0.25);
+            border-radius: 9999px;
         }
         #adminSidebarNav::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+            background: rgba(20, 184, 166, 0.55);
         }
 
         /* Desktop sidebar collapse */
@@ -66,7 +92,7 @@
     </style>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="bg-[#f8fafc] text-slate-800 antialiased min-h-screen {% if show_sidebar and not hide_navbar %}flex font-sans overflow-x-hidden{% else %}flex flex-col font-sans{% endif %}">
+<body class="bg-[#edf2f6] text-slate-800 antialiased min-h-screen {% if show_sidebar and not hide_navbar %}flex font-sans overflow-x-hidden{% else %}flex flex-col font-sans{% endif %}">
 
 {% if show_sidebar and not hide_navbar %}
     <!-- Unified Role-Aware Left Navigation Sidebar matching Reference UI -->
@@ -92,7 +118,7 @@
     {% endif %}
 
     <!-- Main Content Area -->
-    <main class="{% if show_sidebar and not hide_navbar %}flex-1 bg-[#f8fafc] p-4 sm:p-6 lg:p-8 min-w-0 overflow-y-auto{% else %}flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6{% endif %}">
+    <main class="{% if show_sidebar and not hide_navbar %}flex-1 bg-[#edf2f6] p-4 sm:p-6 lg:p-8 min-w-0 overflow-y-auto max-w-[1600px] w-full mx-auto{% else %}flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6{% endif %}">
         {% block content %}{% endblock %}
     </main>
 
