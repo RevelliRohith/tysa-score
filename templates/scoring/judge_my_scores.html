@@ -158,6 +158,25 @@
                         </div>
                     </div>
 
+                    <!-- TIME JUDGE REVIEW -->
+                    {% if sub_item.time_judge_review %}
+                    <div class="rounded-xl border {% if sub_item.time_judge_review.time_violation %}border-rose-200 bg-rose-50/50{% elif sub_item.time_judge_review.status == 'PENDING' %}border-amber-200 bg-amber-50/50{% else %}border-sky-200 bg-sky-50/40{% endif %} p-3 text-xs space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-black text-slate-800 uppercase text-[10px] tracking-wider">Time Judge Review</span>
+                            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                                <span class="font-mono font-bold text-slate-700">Time: {{ sub_item.time_judge_review.recorded_time }}</span>
+                                <span class="text-slate-300">|</span>
+                                <span class="font-mono font-bold text-sky-900">Marks: {% if sub_item.time_judge_review.time_judge_marks is not None %}{{ sub_item.time_judge_review.time_judge_marks }}{% else %}Pending{% endif %}</span>
+                                <span class="text-slate-300">|</span>
+                                <span class="font-bold {% if sub_item.time_judge_review.time_violation %}text-rose-700{% else %}text-emerald-700{% endif %}">
+                                    Decision: {{ sub_item.time_judge_review.final_decision }}
+                                </span>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-slate-700"><strong>Reason:</strong> {{ sub_item.time_judge_review.reason }}</p>
+                    </div>
+                    {% endif %}
+
                     <!-- Asana-by-Asana Marks Table -->
                     <div class="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-2xs">
                         <table class="w-full text-left text-xs font-medium">

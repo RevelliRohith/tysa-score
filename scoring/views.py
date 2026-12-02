@@ -15,6 +15,9 @@ from .services import (
     quantize_score,
     calculate_artistic_pair_item,
     calculate_rhythmic_pair_item,
+    build_time_judge_review,
+    get_time_violation_map,
+    calculate_cop_evaluator_penalty,
 )
 from competition.models import (
     StageBatch, JudgePanel, MasterRoll, MasterRollEntry, MasterRollStatus,
@@ -1219,12 +1222,15 @@ def scoring_artistic_single_d(request):
         })
 
     # Prepare JSON serializable list of all 10 asanas for client-side instant navigation & dynamic state
+    time_violation_map = get_time_violation_map(perf)
     asanas_json_list = []
     for d in items_data:
+        tv = time_violation_map.get(d['seq'])
         asanas_json_list.append({
             'seq': d['seq'],
             'code': d['code'],
             'bv': float(d['score_item'].base_value),
+            'time_violation_label': tv['label'] if tv else '',
             'exec': float(d['score_item'].execution_score) if d['score_item'].execution_score is not None else None,
             'eff': float(d['score_item'].effective_item_score),
             'raw': float(d['score_item'].raw_item_score),
@@ -1641,8 +1647,10 @@ def scoring_artistic_pair_d(request):
             'is_zero': score_item.is_zero,
         })
 
+    time_violation_map = get_time_violation_map(perf)
     asanas_json_list = []
     for d in items_data:
+        tv = time_violation_map.get(d['seq'])
         asanas_json_list.append({
             'seq': d['seq'],
             'code': d['code'],
@@ -1655,6 +1663,7 @@ def scoring_artistic_pair_d(request):
             'raw': float(d['score_item'].raw_item_score),
             'is_valid': d['is_valid'],
             'invalid_reason': d['invalid_reason'],
+            'time_violation_label': tv['label'] if tv else '',
             'is_completed': d['is_completed'],
             'is_zero': d['score_item'].is_zero,
             'is_locked': d['score_item'].is_locked or sub.is_locked,
@@ -2058,13 +2067,16 @@ def scoring_rhythmic_pair_d(request):
             'is_zero': score_item.is_zero,
         })
 
+    time_violation_map = get_time_violation_map(perf)
     asanas_json_list = []
     for d in items_data:
+        tv = time_violation_map.get(d['seq'])
         asanas_json_list.append({
             'seq': d['seq'],
             'code': d['code'],
             'name': d['name'],
             'bv': float(d['score_item'].base_value),
+            'time_violation_label': tv['label'] if tv else '',
             'p1': float(d['score_item'].chest_a_execution) if d['score_item'].chest_a_execution is not None else None,
             'p2': float(d['score_item'].chest_b_execution) if d['score_item'].chest_b_execution is not None else None,
             'avg_exec': float(d['score_item'].execution_score) if d['score_item'].execution_score is not None else None,
@@ -3626,6 +3638,39 @@ def scoring_evaluator(request, perf_id=None):
                     evaluator_seat=eval_role
                 ).delete()
 
+            # 3. Automatic COP 2025-26 Violation Penalty
+            cop_type = request.POST.get('cop_incident_type', '').strip()
+            cop_count_str = request.POST.get('cop_count', '1').strip()
+            cop_item_str = request.POST.get('cop_affected_item', '').strip()
+            try:
+                cop_count = max(1, int(cop_count_str))
+            except (ValueError, TypeError):
+                cop_count = 1
+            if cop_type:
+                ev_type = entry.event_config.event_type if (entry and entry.event_config) else ''
+                cop_res = calculate_cop_evaluator_penalty(
+                    ev_type,
+                    cop_type,
+                    occurrence_index=cop_count,
+                    category_count=cop_count,
+                )
+                if cop_res['outcome'] != 'NONE':
+                    EvaluatorIncident.objects.update_or_create(
+                        performance=perf,
+                        incident_type=cop_type,
+                        evaluator_seat=eval_role,
+                        defaults={
+                            'chest_number': entry.chest_number if entry else str(perf.id),
+                            'reporting_evaluator': request.user,
+                            'player_target': target_player,
+                            'affected_item_numbers': cop_item_str,
+                            'penalty_marks': cop_res['penalty_marks'],
+                            'zeroes_item': cop_res['zeroes_item'],
+                            'evidence_notes': 'DQ' if cop_res['is_dq'] else f"Auto COP ({cop_res['outcome']}): {cop_type} (count={cop_count})",
+                            'chief_decision': 'APPROVED',
+                        }
+                    )
+
             # Calculate and save evaluator totals
             sub.raw_total = Decimal(str(invalid_count))
             sub.effective_total = Decimal(str(invalid_count * 2))
@@ -4015,8 +4060,10 @@ def scoring_chief_judge(request):
             selected_perf = performances[0]
 
     score_calc = None
+    time_judge_review = None
     if selected_perf:
         score_calc = calculate_performance_score(selected_perf, persist=False)
+        time_judge_review = build_time_judge_review(selected_perf, score_calc=score_calc)
         is_artistic_pair_event = bool(selected_perf and selected_perf.event_entry and selected_perf.event_entry.event_config and selected_perf.event_entry.event_config.event_type == 'ARTISTIC_PAIR')
         p1_label = f"Evaluator 1 (Player 1 - Red Band)" if is_artistic_pair_event else "Evaluator 1 (Rules/Sequence)"
         p2_label = f"Evaluator 2 (Player 2 - Blue Band)" if is_artistic_pair_event else "Evaluator 2 (Pair Sync)"
@@ -4170,6 +4217,7 @@ def scoring_chief_judge(request):
         'prev_perf': prev_perf,
         'next_perf': next_perf,
         'score_calc': score_calc,
+        'time_judge_review': time_judge_review,
         'sequence_items': sequence_items,
         'incidents': incidents,
         'perf': selected_perf,
@@ -4295,6 +4343,7 @@ def judge_my_scores(request):
             'is_rhythmic_pair': is_rhythmic_pair,
             'p1_name': p1_name,
             'p2_name': p2_name,
+            'time_judge_review': build_time_judge_review(perf) if perf else None,
             'role_label': s.get_judge_role_display() if hasattr(s, 'get_judge_role_display') else s.judge_role,
             'items': items_detail,
             'effective_total': s.effective_total,

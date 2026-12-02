@@ -325,6 +325,58 @@
     <!-- 4. PART 2 (#4, #5): D JUDGE ASANA-BY-ASANA COMPARISON MATRIX (With Code & Actual Photos) -->
     {% include "includes/d_average_breakdown.html" %}
 
+    <!-- TIME JUDGE REVIEW (ALL EVENTS) -->
+    {% if time_judge_review %}
+    <div class="bg-white rounded-2xl border {% if time_judge_review.time_violation %}border-rose-200{% elif time_judge_review.status == 'PENDING' %}border-amber-200{% else %}border-slate-200/90{% endif %} p-4 sm:p-5 shadow-xs space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2">
+            <div>
+                <h3 class="text-sm font-black text-slate-900 tracking-tight flex items-center space-x-2">
+                    <span class="w-2.5 h-2.5 rounded-full {% if time_judge_review.time_violation %}bg-rose-600{% elif time_judge_review.status == 'PENDING' %}bg-amber-500{% else %}bg-sky-600{% endif %}"></span>
+                    <span>TIME JUDGE REVIEW</span>
+                </h3>
+                <p class="text-xs text-slate-500">Recorded timing, violation status, deductions, and exact zero-score/penalty explanation.</p>
+            </div>
+            <div class="flex items-center space-x-2">
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if time_judge_review.status == 'SUBMITTED' %}bg-emerald-50 text-emerald-700 border border-emerald-200{% else %}bg-amber-50 text-amber-700 border border-amber-200{% endif %}">
+                    {{ time_judge_review.status }} (T1: {{ time_judge_review.t1_status }} | T2: {{ time_judge_review.t2_status }})
+                </span>
+            </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-center">
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                <span class="text-[10px] uppercase font-bold text-slate-400 block">Recorded Time</span>
+                <span class="text-xs font-black font-mono text-slate-900 truncate block" title="{{ time_judge_review.recorded_time }}">{{ time_judge_review.recorded_time }}</span>
+            </div>
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                <span class="text-[10px] uppercase font-bold text-slate-400 block">Allowed Window</span>
+                <span class="text-xs font-bold font-mono text-slate-700">{{ time_judge_review.min_allowed }} – {{ time_judge_review.max_allowed }}</span>
+            </div>
+            <div class="p-2 rounded-xl border {% if time_judge_review.time_violation %}bg-rose-50 border-rose-200 text-rose-800{% else %}bg-emerald-50 border-emerald-200 text-emerald-800{% endif %}">
+                <span class="text-[10px] uppercase font-bold block opacity-75">Time Violation</span>
+                <span class="text-xs font-black">{% if time_judge_review.time_violation %}Yes ({{ time_judge_review.violation_type }}){% else %}No{% endif %}</span>
+            </div>
+            <div class="bg-sky-50 p-2 rounded-xl border border-sky-200">
+                <span class="text-[10px] uppercase font-bold text-sky-700 block">Time Judge Marks</span>
+                <span class="text-xs font-black font-mono text-sky-900">{% if time_judge_review.time_judge_marks is not None %}{{ time_judge_review.time_judge_marks }}{% else %}Pending{% endif %}</span>
+            </div>
+            <div class="bg-slate-50 p-2 rounded-xl border border-slate-200">
+                <span class="text-[10px] uppercase font-bold text-slate-400 block">Deduction</span>
+                <span class="text-xs font-black font-mono {% if time_judge_review.deduction > 0 %}text-rose-700{% else %}text-slate-700{% endif %}">-{{ time_judge_review.deduction }}</span>
+            </div>
+            <div class="p-2 rounded-xl border {% if time_judge_review.final_decision == 'Zero' or time_judge_review.final_decision == 'Invalid' %}bg-rose-50 border-rose-200 text-rose-800{% elif time_judge_review.final_decision == 'Pending' %}bg-amber-50 border-amber-200 text-amber-800{% else %}bg-emerald-50 border-emerald-200 text-emerald-800{% endif %}">
+                <span class="text-[10px] uppercase font-bold block opacity-75">Timing Decision</span>
+                <span class="text-xs font-black">{{ time_judge_review.final_decision }}</span>
+            </div>
+            <div class="col-span-2 sm:col-span-4 lg:col-span-1 bg-slate-50 p-2 rounded-xl border border-slate-200 flex items-center justify-center">
+                <span class="text-[10px] font-bold text-slate-600">{{ selected_perf.event_entry.chest_number }}</span>
+            </div>
+        </div>
+        <div class="p-2.5 rounded-xl text-xs {% if time_judge_review.time_violation %}bg-rose-50 text-rose-900 border border-rose-200{% elif time_judge_review.status == 'PENDING' %}bg-amber-50 text-amber-900 border border-amber-200{% else %}bg-slate-50 text-slate-700 border border-slate-200{% endif %}">
+            <strong class="uppercase text-[10px] tracking-wider mr-1">Reason:</strong> {{ time_judge_review.reason }}
+        </div>
+    </div>
+    {% endif %}
+
     <!-- 5. PART 3 (#6, #7): TIME JUDGE SCORE VISIBILITY & RECONCILIATION -->
     {% if not score_calc.is_traditional %}
     <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-4">

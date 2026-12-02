@@ -37,6 +37,7 @@
                 <span class="text-[11px] font-extrabold text-teal-800 bg-teal-50 px-2 py-0.2 rounded border border-teal-200">
                     Active: #<span id="activeAsanaNum">{{ current_seq }}</span> of 10
                 </span>
+                <span id="time_violation_badge" class="hidden text-[11px] font-black text-rose-800 bg-rose-50 px-2 py-0.5 rounded border border-rose-300"></span>
             </div>
             <div class="flex items-center space-x-2.5">
                 <span id="saveStatusIndicator" class="text-[11px] font-semibold text-slate-400 flex items-center gap-1">
@@ -461,6 +462,17 @@ function selectAsana(seq) {
         document.getElementById('input_form').value = (asana.form !== null && asana.form !== undefined) ? Number(asana.form).toFixed(2) : '';
 
         updateDisplayCalculations(asana.p1, asana.p2, asana.form, asana.eff);
+
+        const tvBadge = document.getElementById('time_violation_badge');
+        if (tvBadge) {
+            if (asana.time_violation_label) {
+                tvBadge.innerText = asana.time_violation_label;
+                tvBadge.classList.remove('hidden');
+            } else {
+                tvBadge.innerText = '';
+                tvBadge.classList.add('hidden');
+            }
+        }
     }
 }
 

@@ -1047,20 +1047,20 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
                 return Decimal('0.000'), Decimal('0.000'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00'), Decimal('0.00')
             # Given raw score (posture + stability + time) * bv
             raw = Decimal('0.000')
-            exec_mark = itm.execution_score if itm.execution_score > Decimal('0.00') else Decimal('0.00')
-            p1_mark = itm.chest_a_execution if itm.chest_a_execution > Decimal('0.00') else Decimal('0.00')
-            p2_mark = itm.chest_b_execution if itm.chest_b_execution > Decimal('0.00') else Decimal('0.00')
-            formation_mark = itm.formation_score if itm.formation_score > Decimal('0.00') else Decimal('0.00')
+            exec_mark = itm.execution_score if (itm.execution_score is not None and itm.execution_score > Decimal('0.00')) else Decimal('0.00')
+            p1_mark = itm.chest_a_execution if (itm.chest_a_execution is not None and itm.chest_a_execution > Decimal('0.00')) else Decimal('0.00')
+            p2_mark = itm.chest_b_execution if (itm.chest_b_execution is not None and itm.chest_b_execution > Decimal('0.00')) else Decimal('0.00')
+            formation_mark = itm.formation_score if (itm.formation_score is not None and itm.formation_score > Decimal('0.00')) else Decimal('0.00')
 
-            if itm.raw_item_score > Decimal('0.000'):
+            if itm.raw_item_score is not None and itm.raw_item_score > Decimal('0.000'):
                 raw = itm.raw_item_score
-            elif itm.posture_score > Decimal('0.00') or itm.stability_score > Decimal('0.00'):
-                raw = quantize_score(itm.posture_score + itm.stability_score + (itm.timing_contribution or Decimal('0.00')))
-            elif itm.execution_score > Decimal('0.00'):
-                raw = quantize_score(itm.execution_score * itm.base_value)
+            elif (itm.posture_score is not None and itm.posture_score > Decimal('0.00')) or (itm.stability_score is not None and itm.stability_score > Decimal('0.00')):
+                raw = quantize_score((itm.posture_score or Decimal('0.00')) + (itm.stability_score or Decimal('0.00')) + (itm.timing_contribution or Decimal('0.00')))
+            elif itm.execution_score is not None and itm.execution_score > Decimal('0.00'):
+                raw = quantize_score(itm.execution_score * (itm.base_value or Decimal('1.00')))
             else:
-                raw = itm.effective_item_score
-            eff = itm.effective_item_score
+                raw = itm.effective_item_score or Decimal('0.000')
+            eff = itm.effective_item_score or Decimal('0.000')
             return quantize_score(raw), quantize_score(eff), exec_mark, p1_mark, p2_mark, formation_mark
 
         d1_itm = items_by_role_seq.get(('D1_JUDGE', seq))
@@ -1289,11 +1289,15 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
     # Retained D = 63.0, Artistry = 16.0, Timing = 8.5 -> Before penalties = 87.5
     # With penalty of 2.0 -> Final = 85.5.
     is_timing_dq = bool(reconciled_timing_data and reconciled_timing_data.get('is_disqualified', False))
+    is_eval_dq = any(
+        (inc.get('status') != 'REJECTED') and (str(inc.get('reason', '')).strip().upper() == 'DQ' or str(inc.get('reason', '')).strip().upper().startswith('DQ:'))
+        for inc in evaluator_incidents
+    )
 
     if is_traditional:
         final_composite = max(Decimal('0.000'), retained_d_avg - evaluator_penalties)
     else:
-        if is_timing_dq:
+        if is_timing_dq or is_eval_dq:
             final_composite = Decimal('0.000')
         else:
             before_penalties = retained_d_avg + artistry_avg + timing_score
@@ -1698,3 +1702,221 @@ def recalculate_performance_after_correction(performance) -> Dict[str, Any]:
     performance.save()
 
     return res
+
+
+def build_time_judge_review(performance, score_calc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Builds a read-only, transparent Time Judge Review summary for Chief Judge & Judge Panel Review screens.
+    Reuses existing JudgeSubmission records and calculate_performance_score() without duplicating timing logic.
+    """
+    from .models import JudgeSubmission
+
+    if score_calc is None:
+        score_calc = calculate_performance_score(performance, persist=False)
+
+    is_trad = score_calc.get('is_traditional', True)
+    t1_sub = JudgeSubmission.objects.filter(performance=performance, judge_role='TIME_JUDGE').first()
+    t2_sub = JudgeSubmission.objects.filter(performance=performance, judge_role='TIME_JUDGE_2').first()
+
+    t1_submitted = bool(t1_sub and t1_sub.is_submitted)
+    t2_submitted = bool(t2_sub and t2_sub.is_submitted)
+    has_any_submitted = t1_submitted or t2_submitted
+
+    if not has_any_submitted:
+        return {
+            'status': 'PENDING',
+            't1_status': 'Submitted' if t1_submitted else 'Pending',
+            't2_status': 'Submitted' if t2_submitted else 'Pending',
+            'recorded_time': '—',
+            'min_allowed': '5.0s / asana' if is_trad else '150s',
+            'max_allowed': '15.0s / asana' if is_trad else '180s',
+            'time_violation': False,
+            'violation_type': 'None',
+            'time_judge_marks': None,
+            'deduction': Decimal('0.000'),
+            'final_decision': 'Pending',
+            'reason': 'Time Judge submission is pending. Missing timing records are not treated as zero.',
+        }
+
+    if is_trad:
+        d_matrix = score_calc.get('d_matrix', [])
+        below_5 = [row['seq'] for row in d_matrix if (row.get('time_hold') or Decimal('0.00')) < Decimal('5.00')]
+        total_time_contrib = sum((row.get('time_contrib') or Decimal('0.00')) for row in d_matrix)
+        holds_str = ', '.join(f"#{r['seq']}:{r.get('time_hold', 0)}s" for r in d_matrix)
+
+        if below_5:
+            reason = f"Hold duration was below the 5.00s minimum on Asana(s) {', '.join('#' + str(s) for s in below_5)}, resulting in 0.00 timing contribution for those items."
+            decision = 'Zero' if total_time_contrib == Decimal('0.00') else 'Partial / Invalid'
+            v_type = 'Hold Below 5s'
+            has_violation = True
+        else:
+            reason = 'All asana hold durations met the minimum 5.00s requirement.'
+            decision = 'Valid'
+            v_type = 'None'
+            has_violation = False
+
+        return {
+            'status': 'SUBMITTED',
+            't1_status': 'Submitted' if t1_submitted else 'Pending',
+            't2_status': 'Submitted' if t2_submitted else 'Pending',
+            'recorded_time': holds_str or 'Recorded',
+            'min_allowed': '5.0s / asana',
+            'max_allowed': '15.0s / asana',
+            'time_violation': has_violation,
+            'violation_type': v_type,
+            'time_judge_marks': total_time_contrib,
+            'deduction': Decimal('0.000'),
+            'final_decision': decision,
+            'reason': reason,
+        }
+
+    # Non-traditional (Artistic Single, Artistic Pair, Rhythmic Pair)
+    rt = score_calc.get('reconciled_timing') or {}
+    rec_secs = rt.get('reconciled_tw_seconds', 0)
+    overtime_secs = rt.get('overtime_seconds', 0)
+    overtime_ded = rt.get('overtime_deduction', Decimal('0.000'))
+    is_dq = rt.get('is_disqualified', False)
+    dq_reason = rt.get('disqualification_reason', '')
+    inv_holds = rt.get('invalid_hold_indices', [])
+    timing_score = score_calc.get('timing_score', Decimal('0.000'))
+
+    reasons = []
+    v_types = []
+    if is_dq and dq_reason:
+        reasons.append(dq_reason)
+        v_types.append('Disqualified / Under-Over Time')
+    if rec_secs and rec_secs < 150:
+        reasons.append(f"Recorded performance time ({rec_secs}s) was below the minimum allowed duration (150s).")
+        v_types.append('Under Time')
+    if overtime_secs and overtime_secs > 0:
+        reasons.append(f"Recorded performance time ({rec_secs}s) exceeded the maximum allowed duration (180s) by {overtime_secs}s (-{overtime_ded}m deduction).")
+        v_types.append('Over Time')
+    if inv_holds:
+        reasons.append(f"Asana hold duration below 5.00s or discrepancy on item(s): {', '.join('#' + str(i) for i in inv_holds)}.")
+        v_types.append('Hold Violation')
+
+    if not reasons:
+        reasons.append(f"Performance time ({rec_secs}s) was within the allowed 150s–180s window.")
+        decision = 'Valid'
+    elif is_dq or timing_score == Decimal('0.000'):
+        decision = 'Zero'
+    else:
+        decision = 'Invalid / Deducted'
+
+    return {
+        'status': 'SUBMITTED',
+        't1_status': 'Submitted' if t1_submitted else 'Pending',
+        't2_status': 'Submitted' if t2_submitted else 'Pending',
+        'recorded_time': f"{rec_secs}s",
+        'min_allowed': '150s',
+        'max_allowed': '180s',
+        'time_violation': bool(v_types),
+        'violation_type': ', '.join(v_types) if v_types else 'None',
+        'time_judge_marks': timing_score,
+        'deduction': overtime_ded,
+        'final_decision': decision,
+        'reason': ' '.join(reasons),
+    }
+
+
+def get_time_violation_map(performance) -> Dict[int, Dict[str, Any]]:
+    """
+    Returns {seq: {'seconds': hold_sec, 'label': '⚠️ Zero – Time violation (Xs)'}}
+    only for asanas that actually received zero marks due to a Time Judge timing violation.
+    """
+    if not performance:
+        return {}
+    score_calc = calculate_performance_score(performance, persist=False)
+    violations = {}
+    for row in score_calc.get('d_matrix', []):
+        seq = row.get('seq')
+        if not seq:
+            continue
+        is_inv = row.get('is_invalid', False)
+        reason = (row.get('invalid_reason') or '').lower()
+        hold = row.get('time_hold')
+        if is_inv and ('hold' in reason or 'time' in reason or '5 second' in reason or 'discrepancy' in reason):
+            sec_str = f"{hold:g}" if hold is not None else "0"
+            violations[seq] = {
+                'seconds': hold,
+                'label': f"⚠️ Zero – Time violation ({sec_str}s)",
+            }
+    return violations
+
+
+def calculate_cop_evaluator_penalty(
+    event_type: str,
+    incident_type: str,
+    occurrence_index: int = 1,
+    category_count: int = 1,
+) -> Dict[str, Any]:
+    """
+    Authoritative Yogasana Bharat Code of Points (2025-26) Evaluator Penalty Calculator.
+    Only supports: TRADITIONAL, ARTISTIC_SINGLE, ARTISTIC_PAIR, RHYTHMIC_PAIR.
+    Artistic Group and 50% support-in-final-position deductions are explicitly excluded.
+    """
+    et = (event_type or '').upper()
+    it = (incident_type or '').upper()
+
+    # Traditional: keep evaluator penalty configuration empty (no unverified penalties)
+    if et == 'TRADITIONAL':
+        if it == 'INVALID_ASANA':
+            return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    if et not in ('ARTISTIC_SINGLE', 'ARTISTIC_PAIR', 'RHYTHMIC_PAIR'):
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    # Sequence Change (shared across Artistic Single, Artistic Pair, Rhythmic Pair)
+    if it == 'SEQUENCE_CHANGE':
+        if occurrence_index == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('2.00'), 'zeroes_item': False, 'is_dq': False}
+        elif occurrence_index == 2:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('4.00'), 'zeroes_item': False, 'is_dq': False}
+        elif occurrence_index == 3:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('6.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Extra Asana (shared across Artistic Single, Artistic Pair, Rhythmic Pair)
+    if it == 'EXTRA_ASANA':
+        if occurrence_index == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Missing Subcategory (Artistic Single & Rhythmic Pair)
+    if it == 'MISSING_SUBCATEGORY' and et in ('ARTISTIC_SINGLE', 'RHYTHMIC_PAIR'):
+        if category_count <= 0:
+            return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 1:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 2:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('10.00'), 'zeroes_item': False, 'is_dq': False}
+        elif category_count == 3:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('15.00'), 'zeroes_item': False, 'is_dq': False}
+        else:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+
+    # Major Category Deficit (Artistic Pair)
+    if it == 'MAJOR_CATEGORY_DEFICIT' and et == 'ARTISTIC_PAIR':
+        if category_count > 3:
+            return {'outcome': 'DQ', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': True}
+        elif category_count > 0:
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('5.00') * Decimal(category_count), 'zeroes_item': False, 'is_dq': False}
+        return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
+
+    # Formation Infraction
+    if it == 'FORMATION_INFRACTION':
+        if et == 'ARTISTIC_PAIR':
+            # Irrelevant support in pyramid = 3 marks (50% support in final position explicitly excluded)
+            return {'outcome': 'DEDUCTION', 'penalty_marks': Decimal('3.00'), 'zeroes_item': False, 'is_dq': False}
+        elif et == 'RHYTHMIC_PAIR':
+            # Different sides/legs/hands/direction in required synchronized formation = 0 for that formation
+            return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+
+    # Invalid Asana (different from submitted order, same asana in Artistic Pair, 2 from same subcategory, etc.)
+    if it == 'INVALID_ASANA':
+        return {'outcome': 'ZERO_ITEM', 'penalty_marks': Decimal('0.00'), 'zeroes_item': True, 'is_dq': False}
+
+    return {'outcome': 'NONE', 'penalty_marks': Decimal('0.00'), 'zeroes_item': False, 'is_dq': False}
