@@ -887,7 +887,7 @@ def calculate_performance_score(performance, persist: bool = True) -> Dict[str, 
     # Final: 4 Compulsory, 3 Optional
     if is_traditional:
         rt = (round_type or '').upper()
-        if 'FINAL' in rt and 'SEMI' not in rt:
+        if 'FINAL' in rt and 'SEMI' not in rt and 'QUARTER' not in rt:
             compulsory_count = 4
         else:
             compulsory_count = 5

@@ -1,5 +1,6 @@
 import datetime
 from django.shortcuts import render, redirect, get_object_or_404
+from .india_geo import get_all_states, is_valid_state
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.urls import reverse
@@ -61,6 +62,23 @@ def championship_list(request):
         'championships': championships,
         'active_champ_id': active_id,
     })
+
+
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+    AuditLog.log(
+        action='CHAMPIONSHIP_DELETED',
+        resource_type='Championship',
+        resource_id=championship.id,
+        details={'name': champ_name},
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    championship.delete()
+    messages.success(request, f"Championship '{champ_name}' deleted.")
+    return redirect('championship_list')
 
 @login_required
 def championship_switch(request, champ_id):
@@ -149,6 +167,7 @@ def championship_create(request):
         'is_create': True,
         'setup_url_base': reverse('championship_create'),
         'step': 'basics',
+        'all_states': get_all_states(),
         'all_categories': all_categories,
         'event_configs': [],
         'quotas': [],
@@ -156,6 +175,23 @@ def championship_create(request):
         'stages_list': ['Stage A', 'Stage B', 'Stage C'],
         'sessions_list': ['Morning Session (09:00 - 13:00)', 'Afternoon Session (14:00 - 18:00)', 'Evening Finals (18:30 - 21:00)'],
     })
+
+
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+    AuditLog.log(
+        action='CHAMPIONSHIP_DELETED',
+        resource_type='Championship',
+        resource_id=championship.id,
+        details={'name': champ_name},
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    championship.delete()
+    messages.success(request, f"Championship '{champ_name}' deleted.")
+    return redirect('championship_list')
 
 @admin_required
 def championship_setup(request, champ_id):
@@ -202,6 +238,9 @@ def championship_setup(request, champ_id):
             championship.venue_name = request.POST.get('venue_name', championship.venue_name).strip()
             championship.venue_city = request.POST.get('venue_city', championship.venue_city).strip()
             championship.venue_address = request.POST.get('venue_address', championship.venue_address).strip()
+            state_val = request.POST.get('state', '').strip()
+            if state_val and is_valid_state(state_val):
+                championship.state = state_val
             
             s_date = request.POST.get('start_date')
             e_date = request.POST.get('end_date')
@@ -234,9 +273,9 @@ def championship_setup(request, champ_id):
             ev_cfg.allow_female = ('allow_female' in request.POST)
             
             # Competition rounds enabled for this event
-            ev_cfg.has_preliminary = ('has_preliminary' in request.POST)
-            ev_cfg.has_semi_final = ('has_semi_final' in request.POST)
-            ev_cfg.has_final = ('has_final' in request.POST)
+            ev_cfg.has_preliminary = ('has_preliminary' in request.POST) or any(k.endswith('_preliminary') for k in request.POST)
+            ev_cfg.has_semi_final = ('has_semi_final' in request.POST) or any(k.endswith('_semi_final') for k in request.POST)
+            ev_cfg.has_final = ('has_final' in request.POST) or any(k.endswith('_final') for k in request.POST)
 
             # Rules per event
             if 'total_asanas' in request.POST:
@@ -393,11 +432,37 @@ def championship_setup(request, champ_id):
     setup_url_base = reverse('championship_setup', kwargs={'champ_id': championship.id})
     branding_logos = championship.branding_logos.all().order_by('display_order', 'id')
 
+    for ev in event_configs:
+        selected_ids = set(ev.age_categories.values_list('id', flat=True))
+        is_trad = (ev.event_type == 'TRADITIONAL')
+        rows = []
+        for cat in all_categories:
+            cname = (cat.name or '').lower()
+            if not is_trad:
+                # Only Sub Junior, Junior, and Senior (exclude Senior A, Senior B, Senior C)
+                if not ('sub' in cname or 'junior' in cname or 'senior' in cname) or ('senior a' in cname or 'senior b' in cname or 'senior c' in cname):
+                    continue
+            rows.append({
+                'cat': cat,
+                'is_selected': cat.id in selected_ids,
+                'has_preliminary': ev.has_preliminary,
+                'has_semi_final': ev.has_semi_final,
+                'has_final': ev.has_final,
+            })
+
+
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+        ev.category_rows = rows
+
     return render(request, 'championships/setup.html', {
         'championship': championship,
         'setup_url_base': setup_url_base,
         'is_create': False,
         'step': step,
+        'all_states': get_all_states(),
         'event_configs': event_configs,
         'all_categories': all_categories,
         'quotas': quotas,
@@ -406,6 +471,23 @@ def championship_setup(request, champ_id):
         'sessions_list': sessions_list,
         'branding_logos': branding_logos,
     })
+
+
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+    AuditLog.log(
+        action='CHAMPIONSHIP_DELETED',
+        resource_type='Championship',
+        resource_id=championship.id,
+        details={'name': champ_name},
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    championship.delete()
+    messages.success(request, f"Championship '{champ_name}' deleted.")
+    return redirect('championship_list')
 
 @admin_required
 def championship_branding(request, champ_id):
@@ -563,3 +645,64 @@ def championship_branding(request, champ_id):
         'other_logos': other_logos,
         'logo_types': BrandingLogoType.choices,
     })
+
+
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+    AuditLog.log(
+        action='CHAMPIONSHIP_DELETED',
+        resource_type='Championship',
+        resource_id=championship.id,
+        details={'name': champ_name},
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    championship.delete()
+    messages.success(request, f"Championship '{champ_name}' deleted.")
+    return redirect('championship_list')
+
+
+@login_required
+def championship_delete(request, champ_id):
+    if request.method != 'POST' or not request.user.is_superuser:
+        return redirect('championship_list')
+    championship = get_object_or_404(Championship, id=champ_id)
+    champ_name = championship.name
+    if request.session.get('active_championship_id') == championship.id:
+        request.session.pop('active_championship_id', None)
+    AuditLog.log(
+        action='CHAMPIONSHIP_DELETED',
+        resource_type='Championship',
+        resource_id=championship.id,
+        details={'name': champ_name},
+        user=request.user,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    championship.delete()
+    messages.success(request, f"Championship '{champ_name}' deleted.")
+    return redirect('championship_list')
+
+
+def api_geo_states(request):
+    from django.http import JsonResponse
+    from .models import IndianState
+    states = list(IndianState.objects.filter(is_active=True).values('id', 'name', 'code', 'is_ut'))
+    return JsonResponse({'states': states})
+
+
+def api_geo_districts(request):
+    from django.http import JsonResponse
+    from .models import IndianDistrict
+    state_id = request.GET.get('state_id')
+    state_name = request.GET.get('state_name')
+    qs = IndianDistrict.objects.filter(is_active=True, state__is_active=True)
+    if state_id:
+        qs = qs.filter(state_id=state_id)
+    elif state_name:
+        qs = qs.filter(state__name=state_name)
+    else:
+        return JsonResponse({'districts': []})
+    districts = list(qs.values('id', 'name', 'state_id'))
+    return JsonResponse({'districts': districts})

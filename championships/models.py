@@ -2,6 +2,32 @@ from decimal import Decimal
 from django.db import models
 from django.utils import timezone
 
+class IndianState(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    code = models.CharField(max_length=10, unique=True)
+    is_ut = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+
+
+class IndianDistrict(models.Model):
+    state = models.ForeignKey(IndianState, on_delete=models.CASCADE, related_name='districts')
+    name = models.CharField(max_length=100)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['name']
+        unique_together = ('state', 'name')
+
+    def __str__(self):
+        return f"{self.name} ({self.state.code})"
+
+
 class ChampionshipStatus(models.TextChoices):
     DRAFT = 'DRAFT', 'Draft'
     PUBLISHED = 'PUBLISHED', 'Published'
@@ -30,6 +56,8 @@ class AgeCategory(models.Model):
 class Championship(models.Model):
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=50, unique=True, help_text="e.g. TYSA-STATE-2026")
+    state = models.CharField(max_length=100, default='Telangana', help_text="State / Union Territory")
+    state_ref = models.ForeignKey(IndianState, on_delete=models.SET_NULL, null=True, blank=True, related_name='championships')
     year = models.PositiveIntegerField(default=2026)
     start_date = models.DateField()
     end_date = models.DateField()

@@ -65,7 +65,7 @@ def get_traditional_compulsory_count(round_type: str) -> int:
     - Final: 4 Compulsory (Items 1-4), 3 Optional (Items 5-7)
     """
     rt = (round_type or '').upper()
-    if 'FINAL' in rt and 'SEMI' not in rt:
+    if 'FINAL' in rt and 'SEMI' not in rt and 'QUARTER' not in rt:
         return 4
     return 5
 

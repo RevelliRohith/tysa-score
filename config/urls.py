@@ -46,6 +46,9 @@ urlpatterns = [
     path('championships/switch/<int:champ_id>/', champ_views.championship_switch, name='championship_switch'),
     path('championships/<int:champ_id>/setup/', champ_views.championship_setup, name='championship_setup'),
     path('championships/<int:champ_id>/branding/', champ_views.championship_branding, name='championship_branding'),
+    path('championships/<int:champ_id>/delete/', champ_views.championship_delete, name='championship_delete'),
+    path('api/geo/states/', champ_views.api_geo_states, name='api_geo_states'),
+    path('api/geo/districts/', champ_views.api_geo_districts, name='api_geo_districts'),
 
     # Catalogue
     path('catalogue/', cat_views.catalogue_view, name='catalogue_view'),

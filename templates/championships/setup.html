@@ -216,6 +216,15 @@
                                 class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#00838f] outline-none font-medium text-slate-900">
                         </div>
                     </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">State / Union Territory <span class="text-rose-500">*</span></label>
+                        <select name="state" required class="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-[#00838f] outline-none font-medium text-slate-900">
+                            <option value="">-- Select State / Union Territory --</option>
+                            {% for st in all_states %}
+                            <option value="{{ st }}" {% if championship.state == st or not championship and st == 'Telangana' %}selected{% endif %}>{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
 
                     <!-- Optional Header Snippet Banner -->
                     <div class="bg-teal-50/60 border border-teal-200/90 rounded-2xl p-4 space-y-3">
@@ -541,6 +550,18 @@
                             </button>
                         </div>
                     </form>
+                    {% if ev.is_enabled %}
+                    <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                        <span class="font-bold text-teal-800 uppercase text-[10px]">Saved:</span>
+                        <span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">{% if ev.enable_male %}Male{% endif %}{% if ev.enable_male and ev.enable_female %} &amp; {% endif %}{% if ev.enable_female %}Female{% endif %}</span>
+                        <span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 font-semibold">
+                            Categories: {% for c in ev.age_categories.all %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}
+                        </span>
+                        <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 font-semibold">
+                            Rounds: {% if ev.has_preliminary %}Preliminary{% endif %}{% if ev.has_semi_final %}{% if ev.has_preliminary %}, {% endif %}Semi-Final{% endif %}{% if ev.has_final %}{% if ev.has_preliminary or ev.has_semi_final %}, {% endif %}Final{% endif %}{% if not ev.has_preliminary and not ev.has_semi_final and not ev.has_final %}None{% endif %}
+                        </span>
+                    </div>
+                    {% endif %}
                     {% endfor %}
                 </div>
 
@@ -952,68 +973,6 @@
                             {{ championship.get_status_display }}
                         </span>
                     </div>
-                </div>
-            </div>
-
-            <!-- Card 2: Wizard Steps Quick Navigation -->
-            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-4">
-                <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Setup Wizard Steps</h3>
-
-                <div class="space-y-3 text-xs">
-                    <a href="{% url 'championship_create' %}?edit_id={{ championship.id }}" 
-                       class="flex items-center space-x-3 p-2 rounded-xl hover:bg-slate-50 transition">
-                        <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs shrink-0">
-                            ✓
-                        </div>
-                        <div>
-                            <div class="font-bold text-slate-800">1 Basics</div>
-                            <div class="text-[10px] text-slate-400">Dates, venue & registration windows</div>
-                        </div>
-                    </a>
-
-                    <a href="{{ setup_url_base }}?step=categories" 
-                       class="flex items-center space-x-3 p-2 rounded-xl transition {% if step == 'categories' %}bg-teal-50/70 text-[#00838f]{% else %}hover:bg-slate-50 text-slate-700{% endif %}">
-                        <div class="w-6 h-6 rounded-full {% if step == 'categories' %}bg-[#00838f] text-white{% else %}bg-slate-100 text-slate-600{% endif %} flex items-center justify-center font-bold text-xs shrink-0">
-                            2
-                        </div>
-                        <div>
-                            <div class="font-bold">2 Categories & Gender</div>
-                            <div class="text-[10px] text-slate-400">Add / remove age categories & quotas</div>
-                        </div>
-                    </a>
-
-                    <a href="{{ setup_url_base }}?step=events" 
-                       class="flex items-center space-x-3 p-2 rounded-xl transition {% if step == 'events' %}bg-teal-50/70 text-[#00838f]{% else %}hover:bg-slate-50 text-slate-700{% endif %}">
-                        <div class="w-6 h-6 rounded-full {% if step == 'events' %}bg-[#00838f] text-white{% else %}bg-slate-100 text-slate-600{% endif %} flex items-center justify-center font-bold text-xs shrink-0">
-                            3
-                        </div>
-                        <div>
-                            <div class="font-bold">3 Events</div>
-                            <div class="text-[10px] text-slate-400">Configure 4 sporting event formats</div>
-                        </div>
-                    </a>
-
-                    <a href="{{ setup_url_base }}?step=schedule" 
-                       class="flex items-center space-x-3 p-2 rounded-xl transition {% if step == 'schedule' %}bg-teal-50/70 text-[#00838f]{% else %}hover:bg-slate-50 text-slate-700{% endif %}">
-                        <div class="w-6 h-6 rounded-full {% if step == 'schedule' %}bg-[#00838f] text-white{% else %}bg-slate-100 text-slate-600{% endif %} flex items-center justify-center font-bold text-xs shrink-0">
-                            4
-                        </div>
-                        <div>
-                            <div class="font-bold">4 Schedule</div>
-                            <div class="text-[10px] text-slate-400">Stages, sessions & round time slots</div>
-                        </div>
-                    </a>
-
-                    <a href="{{ setup_url_base }}?step=review" 
-                       class="flex items-center space-x-3 p-2 rounded-xl transition {% if step == 'review' %}bg-teal-50/70 text-[#00838f]{% else %}hover:bg-slate-50 text-slate-700{% endif %}">
-                        <div class="w-6 h-6 rounded-full {% if step == 'review' %}bg-[#00838f] text-white{% else %}bg-slate-100 text-slate-600{% endif %} flex items-center justify-center font-bold text-xs shrink-0">
-                            5
-                        </div>
-                        <div>
-                            <div class="font-bold">5 Review & Publish</div>
-                            <div class="text-[10px] text-slate-400">Verify COP rules & activate championship</div>
-                        </div>
-                    </a>
                 </div>
             </div>
 
