@@ -200,6 +200,9 @@ def athlete_register_step2(request):
 
             partner_id_str = request.POST.get('partner_id', '').strip() or request.POST.get(f'partner_id_{ev_id}', '').strip()
             partner = Athlete.objects.filter(public_athlete_id=partner_id_str).first() if (ev_cfg.is_pair and partner_id_str) else None
+            if ev_cfg.is_pair and not partner:
+                messages.error(request, f"{ev_cfg.get_event_type_display()} requires a valid partner athlete ID.")
+                return redirect('athlete_register_step2')
 
             # Generate chest number if not present
             existing_entry = EventEntry.objects.filter(registration=reg, event_config=ev_cfg).first()
