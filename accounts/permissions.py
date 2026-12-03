@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.urls import resolve, Resolver404
-from .models import RoleChoices, ScopedRole
+from .models import RoleChoices, ScopedRole, DistrictAccount
 from championships.models import Championship
 from competition.models import JudgePanel, PanelSeatAssignment
 from audit.models import AuditLog
@@ -37,10 +37,23 @@ def get_authorized_championships(user):
         return Championship.objects.all().order_by('-year', '-start_date')
 
     # Find championships where user has an explicit ScopedRole
-    scoped_champ_ids = set(
-        ScopedRole.objects.filter(user=user, championship__isnull=False)
+    # Exclude championship-scoped DISTRICT_USER roles whose DistrictAccount has been deactivated or archived
+    inactive_dist_champ_ids = set(
+        DistrictAccount.objects.filter(user=user)
+        .filter(Q(is_active=False) | Q(is_archived=True))
         .values_list('championship_id', flat=True)
     )
+    active_dist_champ_ids = set(
+        DistrictAccount.objects.filter(user=user, is_active=True, is_archived=False)
+        .values_list('championship_id', flat=True)
+    )
+
+    scoped_champ_ids = set()
+    for sr in ScopedRole.objects.filter(user=user, championship__isnull=False):
+        if sr.role == RoleChoices.DISTRICT_USER and sr.championship_id in inactive_dist_champ_ids and sr.championship_id not in active_dist_champ_ids:
+            continue
+        scoped_champ_ids.add(sr.championship_id)
+    scoped_champ_ids |= active_dist_champ_ids
 
     # Find championships where user is assigned on an ACTIVE JudgePanel or ACTIVE PanelSeatAssignment
     panel_champ_ids = set(
@@ -168,10 +181,21 @@ def get_user_roles_for_request(request, championship=None):
 
     roles = set()
     # Explicit ScopedRole for this championship (or universal district user across all championships)
-    scoped_roles = ScopedRole.objects.filter(user=user).filter(
+    scoped_qs = ScopedRole.objects.filter(user=user).filter(
         Q(championship=champ) | Q(championship__isnull=True)
-    ).values_list('role', flat=True)
-    roles.update(scoped_roles)
+    )
+    has_inactive_dist_acct = DistrictAccount.objects.filter(
+        user=user, championship=champ
+    ).filter(Q(is_active=False) | Q(is_archived=True)).exists()
+    has_active_dist_acct = DistrictAccount.objects.filter(
+        user=user, championship=champ, is_active=True, is_archived=False
+    ).exists()
+    for sr_role in scoped_qs.values_list('role', flat=True):
+        if sr_role == RoleChoices.DISTRICT_USER and has_inactive_dist_acct and not has_active_dist_acct:
+            continue
+        roles.add(sr_role)
+    if has_active_dist_acct:
+        roles.add(RoleChoices.DISTRICT_USER)
 
     # All active panel seat assignments for this user in this championship
     assigned_seats = get_user_assigned_seats(user, championship=champ, is_active_only=True)
@@ -369,7 +393,10 @@ def is_user_authorized_for_url(user, url_path, championship):
 
     # Admin only views
     admin_views = [
-        'admin_dashboard', 'users_and_permissions', 'championship_create',
+        'admin_dashboard', 'users_and_permissions', 'users_and_permissions_dash',
+        'generated_district_accounts', 'district_accounts_action',
+        'district_account_reveal_once', 'district_accounts_export_excel',
+        'district_accounts_print', 'championship_create',
         'championship_setup', 'judge_approval_queue', 'certificate_templates',
         'certificate_template_edit', 'report_complete'
     ]
@@ -444,7 +471,20 @@ def get_user_roles_for_championship(user, championship):
             return {'APPROVED_JUDGE'} if user.judge_profile.is_approved else {'PENDING_JUDGE'}
         return set()
 
-    roles = set(ScopedRole.objects.filter(user=user, championship=championship).values_list('role', flat=True))
+    roles = set()
+    scoped_qs = ScopedRole.objects.filter(user=user).filter(Q(championship=championship) | Q(championship__isnull=True))
+    has_inactive_dist_acct = DistrictAccount.objects.filter(
+        user=user, championship=championship
+    ).filter(Q(is_active=False) | Q(is_archived=True)).exists()
+    has_active_dist_acct = DistrictAccount.objects.filter(
+        user=user, championship=championship, is_active=True, is_archived=False
+    ).exists()
+    for sr_role in scoped_qs.values_list('role', flat=True):
+        if sr_role == RoleChoices.DISTRICT_USER and has_inactive_dist_acct and not has_active_dist_acct:
+            continue
+        roles.add(sr_role)
+    if has_active_dist_acct:
+        roles.add(RoleChoices.DISTRICT_USER)
     assigned_seats = get_user_assigned_seats(user, championship=championship, is_active_only=True)
     for seat in assigned_seats:
         rg = seat['role_group']
@@ -633,6 +673,7 @@ def get_role_navigation_items(user, championship, current_url_name=''):
             {'label': 'Dashboard', 'url': '/dashboard/', 'url_name': 'admin_dashboard', 'icon': 'home'},
             {'label': 'Championships', 'url': '/championships/', 'url_name': 'championship_list', 'icon': 'trophy'},
             {'label': 'Users & Roles', 'url': '/accounts/users/', 'url_name': 'users_and_permissions', 'icon': 'users'},
+            {'label': 'District Accounts', 'url': '/accounts/district-accounts/', 'url_name': 'generated_district_accounts', 'icon': 'building-2'},
             {'label': 'Asana Library', 'url': '/catalogue/', 'url_name': 'catalogue_view', 'icon': 'book-open'},
             {'label': 'Judge Approvals', 'url': '/judges/approval-queue/', 'url_name': 'judge_approval_queue', 'icon': 'user-check'},
             {'label': 'Registers', 'url': '/registers/', 'url_name': 'registers_view', 'icon': 'clipboard-list'},
@@ -788,3 +829,50 @@ def admin_required(view_func):
 def cd_required(view_func):
     """Restricts access strictly to Competition Director or System Admin."""
     return role_required(RoleChoices.ADMIN, RoleChoices.CD)(view_func)
+
+
+def get_district_scope_for_user(user, championship=None) -> str:
+    """
+    Returns the strictly assigned district name for a user within a championship.
+    Prioritizes active championship-scoped DistrictAccount, then ScopedRole.
+    """
+    if not user or not user.is_authenticated:
+        return ''
+    if championship:
+        acct = DistrictAccount.objects.filter(
+            user=user, championship=championship, is_active=True, is_archived=False
+        ).select_related('district').first()
+        if acct and acct.district:
+            return acct.district.name
+        sr = (
+            ScopedRole.objects.filter(user=user, role=RoleChoices.DISTRICT_USER)
+            .filter(Q(championship=championship) | Q(championship__isnull=True))
+            .order_by('-championship_id')
+            .first()
+        )
+        return sr.district if sr else ''
+    acct = DistrictAccount.objects.filter(
+        user=user, is_active=True, is_archived=False
+    ).select_related('district').first()
+    if acct and acct.district:
+        return acct.district.name
+    sr = ScopedRole.objects.filter(user=user, role=RoleChoices.DISTRICT_USER).first()
+    return sr.district if sr else ''
+
+
+def get_strict_district_restriction(request, championship=None):
+    """
+    Returns (is_restricted_district_user: bool, assigned_district: str).
+    True when the authenticated user is operating solely as a District User (not Admin/CD/Venue).
+    """
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated or is_system_admin(user):
+        return False, ''
+    champ = championship or get_active_championship(request)
+    roles = get_user_roles_for_request(request, championship=champ)
+    if RoleChoices.DISTRICT_USER not in roles:
+        return False, ''
+    if any(r in roles for r in [RoleChoices.ADMIN, RoleChoices.CD, RoleChoices.VENUE_DESK]):
+        return False, ''
+    return True, get_district_scope_for_user(user, champ)
+

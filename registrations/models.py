@@ -94,6 +94,13 @@ class EventEntry(models.Model):
     def district(self):
         return self.registration.athlete.district
 
+    @property
+    def prelim_sequence_items(self):
+        qs = self.sequence_items.filter(round_type='PRELIMINARY').order_by('sequence_order')
+        if qs.exists():
+            return qs
+        return self.sequence_items.all().order_by('sequence_order')
+
 class AsanaSequenceItem(models.Model):
     event_entry = models.ForeignKey(EventEntry, on_delete=models.CASCADE, related_name='sequence_items')
     sequence_order = models.PositiveIntegerField(help_text="1 to 7 for Traditional; 1 to 10 for Artistic/Rhythmic")

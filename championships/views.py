@@ -1,6 +1,11 @@
 import datetime
 from django.shortcuts import render, redirect, get_object_or_404
-from .india_geo import get_all_states, is_valid_state
+from .india_geo import (
+    get_all_states,
+    is_valid_state,
+    get_state_and_districts,
+    get_district_names_for_championship,
+)
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.urls import reverse
@@ -8,6 +13,8 @@ from .models import (
     Championship, EventConfiguration, AgeCategory, EventType,
     DistrictQuota, ChampionshipStatus, ChampionshipLogo, BrandingLogoType
 )
+from accounts.models import DistrictAccount, DistrictProvisioningRun, DistrictTempPasswordStatus
+from accounts.district_provisioning import provision_district_accounts_for_championship
 from competition.models import JudgePanel
 from registrations.models import EventEntry
 from accounts.permissions import (
@@ -119,11 +126,29 @@ def championship_create(request):
         venue_name = request.POST.get('venue_name', '').strip()
         venue_city = request.POST.get('venue_city', 'Hyderabad').strip()
         venue_address = request.POST.get('venue_address', '').strip()
+        state_val = request.POST.get('state', '').strip() or 'Telangana'
         start_date = request.POST.get('start_date')
         end_date = request.POST.get('end_date')
         reg_start = request.POST.get('registration_start')
         reg_end = request.POST.get('registration_end')
         cutoff_date = request.POST.get('age_cutoff_date')
+
+        state_obj, _ = get_state_and_districts(state_val)
+        if not state_obj:
+            messages.error(request, f"Please select a valid Indian State / Union Territory (got '{state_val}').")
+            return render(request, 'championships/setup.html', {
+                'championship': None,
+                'is_create': True,
+                'setup_url_base': reverse('championship_create'),
+                'step': 'basics',
+                'all_states': get_all_states(),
+                'all_categories': all_categories,
+                'event_configs': [],
+                'quotas': [],
+                'scheduled_panels': [],
+                'stages_list': ['Stage A', 'Stage B', 'Stage C'],
+                'sessions_list': ['Morning Session (09:00 - 13:00)', 'Afternoon Session (14:00 - 18:00)', 'Evening Finals (18:30 - 21:00)'],
+            })
 
         if not code:
             code = f"TYSA-{year}-{int(datetime.datetime.now().timestamp()) % 10000}"
@@ -131,6 +156,8 @@ def championship_create(request):
         championship = Championship.objects.create(
             name=name,
             code=code,
+            state=state_obj.name,
+            state_ref=state_obj,
             year=year,
             venue_name=venue_name,
             venue_city=venue_city,
@@ -150,16 +177,27 @@ def championship_create(request):
         # Auto-initialize 4 standard events with official sporting age brackets
         setup_default_events_for_championship(championship)
 
-        # Auto-initialize district quotas
-        for dist in DEFAULT_DISTRICTS:
-            DistrictQuota.objects.get_or_create(
-                championship=championship,
-                district_name=dist,
-                defaults={'quota_limit': 15, 'quota_used': 0}
-            )
+        # Auto-provision District User accounts & District Quotas for all districts of selected state
+        prov_run = provision_district_accounts_for_championship(
+            championship,
+            initiated_by=request.user,
+            reconcile_state_change=False,
+        )
 
         request.session['active_championship_id'] = championship.id
-        messages.success(request, f"Championship '{championship.name}' created! Proceeding to Events & Divisions setup.")
+        if prov_run.failed_count > 0:
+            messages.warning(
+                request,
+                f"Championship '{championship.name}' ({state_obj.name}) created. "
+                f"District provisioning: {prov_run.created_count}/{prov_run.total_districts} created, "
+                f"{prov_run.failed_count} failed (you can retry safely below)."
+            )
+        else:
+            messages.success(
+                request,
+                f"Championship '{championship.name}' ({state_obj.name}) created! "
+                f"Automatically provisioned {prov_run.created_count} of {prov_run.total_districts} district user accounts."
+            )
         return redirect(f"{reverse('championship_setup', kwargs={'champ_id': championship.id})}?step=events")
 
     return render(request, 'championships/setup.html', {
@@ -214,13 +252,14 @@ def championship_setup(request, champ_id):
     # Ensure 4 default events exist with proper COP age categories
     setup_default_events_for_championship(championship)
 
-    # Ensure default quotas exist
-    for dist in DEFAULT_DISTRICTS:
-        DistrictQuota.objects.get_or_create(
-            championship=championship,
-            district_name=dist,
-            defaults={'quota_limit': 15, 'quota_used': 0}
-        )
+    # Ensure default quotas exist for the championship's selected state districts
+    if not championship.district_quotas.exists():
+        for dist in get_district_names_for_championship(championship):
+            DistrictQuota.objects.get_or_create(
+                championship=championship,
+                district_name=dist,
+                defaults={'quota_limit': 15, 'quota_used': 0}
+            )
 
     event_configs = championship.event_configurations.prefetch_related('age_categories').all()
     all_categories = AgeCategory.objects.all().order_by('display_order')
@@ -232,6 +271,7 @@ def championship_setup(request, champ_id):
 
         # 0. Update Basic Details & Header Snippet (Step 1: Basics)
         if action == 'update_basics':
+            old_state = championship.state
             championship.name = request.POST.get('name', championship.name).strip()
             championship.code = request.POST.get('code', championship.code).strip()
             championship.year = int(request.POST.get('year', championship.year))
@@ -240,7 +280,10 @@ def championship_setup(request, champ_id):
             championship.venue_address = request.POST.get('venue_address', championship.venue_address).strip()
             state_val = request.POST.get('state', '').strip()
             if state_val and is_valid_state(state_val):
-                championship.state = state_val
+                state_obj, _ = get_state_and_districts(state_val)
+                if state_obj:
+                    championship.state = state_obj.name
+                    championship.state_ref = state_obj
             
             s_date = request.POST.get('start_date')
             e_date = request.POST.get('end_date')
@@ -260,8 +303,70 @@ def championship_setup(request, champ_id):
                 championship.header_snippet = None
 
             championship.save()
-            messages.success(request, f"Basic details and header updated for '{championship.name}'.")
+
+            state_changed = (championship.state or '').strip().lower() != (old_state or '').strip().lower()
+            has_active_dist_accounts = DistrictAccount.objects.filter(
+                championship=championship,
+                is_archived=False,
+            ).exists()
+            if state_changed or not has_active_dist_accounts:
+                prov_run = provision_district_accounts_for_championship(
+                    championship,
+                    initiated_by=request.user,
+                    reconcile_state_change=True,
+                )
+                extra_msg = (
+                    f" District accounts reconciled/provisioned: {prov_run.created_count} created, "
+                    f"{prov_run.skipped_count} existing skipped"
+                    + (f", {prov_run.reconciled_count} archived cleanly." if prov_run.reconciled_count else ".")
+                )
+                if prov_run.notes and "preserved without deletion" in prov_run.notes:
+                    messages.warning(request, prov_run.notes)
+                else:
+                    messages.success(request, f"Basic details updated for '{championship.name}'.{extra_msg}")
+            else:
+                messages.success(request, f"Basic details and header updated for '{championship.name}'.")
             return redirect(f"{reverse('championship_setup', kwargs={'champ_id': championship.id})}?step=events")
+
+        # 0b. Manual / Idempotent District Provisioning & Retry Failed
+        elif action == 'provision_districts':
+            prov_run = provision_district_accounts_for_championship(
+                championship,
+                initiated_by=request.user,
+                reconcile_state_change=True,
+            )
+            if prov_run.failed_count > 0:
+                messages.warning(
+                    request,
+                    f"District sync complete for {championship.state}: {prov_run.created_count} created, "
+                    f"{prov_run.skipped_count} skipped, {prov_run.failed_count} failed."
+                )
+            else:
+                messages.success(
+                    request,
+                    f"District accounts synced for {championship.state}: {prov_run.created_count} created, "
+                    f"{prov_run.skipped_count} existing skipped."
+                )
+            return redirect(f"{reverse('championship_setup', kwargs={'champ_id': championship.id})}?step={step}")
+
+        elif action == 'retry_failed_districts':
+            last_run = DistrictProvisioningRun.objects.filter(championship=championship).first()
+            retry_ids = [
+                f['district_id']
+                for f in (last_run.failed_districts if last_run and last_run.failed_districts else [])
+                if f.get('district_id')
+            ]
+            prov_run = provision_district_accounts_for_championship(
+                championship,
+                initiated_by=request.user,
+                district_ids=retry_ids if retry_ids else None,
+                reconcile_state_change=False,
+            )
+            messages.info(
+                request,
+                f"Retry completed: {prov_run.created_count} created, {prov_run.skipped_count} skipped, {prov_run.failed_count} failed."
+            )
+            return redirect(f"{reverse('championship_setup', kwargs={'champ_id': championship.id})}?step={step}")
 
         # 1. Update Event Configuration (Step 2: Events & Divisions)
         elif action == 'update_event':
@@ -449,13 +554,14 @@ def championship_setup(request, champ_id):
                 'has_semi_final': ev.has_semi_final,
                 'has_final': ev.has_final,
             })
-
-
-    championship = get_object_or_404(Championship, id=champ_id)
-    champ_name = championship.name
-    if request.session.get('active_championship_id') == championship.id:
-        request.session.pop('active_championship_id', None)
         ev.category_rows = rows
+
+    latest_prov_run = DistrictProvisioningRun.objects.filter(championship=championship).first()
+    active_dist_accounts = DistrictAccount.objects.filter(championship=championship, is_archived=False)
+    pending_one_time_creds = active_dist_accounts.filter(
+        temp_password_status=DistrictTempPasswordStatus.PENDING_DELIVERY
+    ).exclude(encrypted_one_time_password__isnull=True).exclude(encrypted_one_time_password='').count()
+    expected_districts_count = len(get_district_names_for_championship(championship))
 
     return render(request, 'championships/setup.html', {
         'championship': championship,
@@ -470,6 +576,10 @@ def championship_setup(request, champ_id):
         'stages_list': stages_list,
         'sessions_list': sessions_list,
         'branding_logos': branding_logos,
+        'latest_prov_run': latest_prov_run,
+        'active_district_accounts_count': active_dist_accounts.count(),
+        'pending_one_time_creds': pending_one_time_creds,
+        'expected_districts_count': expected_districts_count,
     })
 
 

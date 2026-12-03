@@ -2114,7 +2114,13 @@ def chest_number_manager(request):
     else:
         display_qs = qs
 
-    display_entries = list(display_qs.order_by('chest_number', 'registration__athlete__full_name'))
+    display_entries = list(
+        display_qs.order_by(
+            'chest_number',
+            'registration__athlete__first_name',
+            'registration__athlete__last_name',
+        )
+    )
 
     if request.method == 'POST':
         action = request.POST.get('action')

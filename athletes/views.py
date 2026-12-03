@@ -6,10 +6,19 @@ from .models import Athlete, AthleteDocument, generate_private_key, generate_ath
 from championships.models import Championship, EventConfiguration, AgeCategory, EventType
 from registrations.models import ChampionshipRegistration, EventEntry, RegistrationStatus, AsanaSequenceItem
 from catalogue.models import Asana
-from accounts.permissions import get_active_championship
+from accounts.permissions import get_active_championship, get_strict_district_restriction
+from championships.india_geo import get_district_names_for_championship
 from django.utils import timezone
 from django.contrib.auth.decorators import login_required
 from config.districts import TELANGANA_DISTRICTS
+
+
+def _render_district_forbidden(request, championship, assigned_district, custom_msg=None):
+    return render(request, '403.html', {
+        'message': custom_msg or f"Access denied: You are restricted to {assigned_district or 'your assigned district'} only.",
+        'current_role': f"District Officer ({assigned_district})" if assigned_district else "District User",
+        'active_championship': championship,
+    }, status=403)
 
 def get_or_create_athlete_championship_registration(athlete, championship):
     """
@@ -45,6 +54,8 @@ def athlete_register_step1(request):
     Step 1: Personal Details, DOB, Gender, District, Photo (optional), Guardian Name.
     """
     championship = get_active_championship(request)
+    is_restricted_dist, assigned_district = get_strict_district_restriction(request, championship)
+    available_districts = [assigned_district] if (is_restricted_dist and assigned_district) else get_district_names_for_championship(championship)
 
     # Check if athlete is in an active session
     athlete_id = request.session.get('athlete_id')
@@ -62,7 +73,16 @@ def athlete_register_step1(request):
         dob_str = request.POST.get('dob')
         gender = request.POST.get('gender', 'M')
         guardian_name = request.POST.get('guardian_name', '').strip()
-        district = request.POST.get('district', 'Mancherial')
+        district = request.POST.get('district', available_districts[0] if available_districts else 'Mancherial')
+        if is_restricted_dist:
+            if not assigned_district:
+                return _render_district_forbidden(request, championship, assigned_district)
+            if district and district.strip().lower() != assigned_district.strip().lower():
+                return _render_district_forbidden(
+                    request, championship, assigned_district,
+                    f"Permission denied: District officers may only register athletes in {assigned_district}."
+                )
+            district = assigned_district
         mobile = request.POST.get('mobile', '').strip()
         email = request.POST.get('email', '').strip()
         academy = request.POST.get('academy_name', '').strip() or request.POST.get('academy', '').strip()
@@ -115,7 +135,7 @@ def athlete_register_step1(request):
 
     return render(request, 'athletes/step1_personal.html', {
         'athlete': athlete,
-        'districts': TELANGANA_DISTRICTS,
+        'districts': available_districts,
         'championship': championship,
     })
 
@@ -459,13 +479,24 @@ def athlete_id_cards_batch_print(request):
     Filters athletes by district and print status.
     Provides batch printable card sheet, Excel automation export, and 'Mark Selected as Printed' action.
     """
+    championship = get_active_championship(request)
+    is_restricted_dist, assigned_district = get_strict_district_restriction(request, championship)
     selected_district = request.GET.get('district', '').strip()
     print_status = request.GET.get('status', 'all').strip()
     export_format = request.GET.get('export', '').strip().lower()
+
+    if is_restricted_dist:
+        if not assigned_district:
+            return _render_district_forbidden(request, championship, assigned_district)
+        if selected_district and selected_district.lower() != assigned_district.lower():
+            return _render_district_forbidden(request, championship, assigned_district)
+        selected_district = assigned_district
     
     athletes_qs = Athlete.objects.all().order_by('district', 'first_name', 'last_name')
+    if is_restricted_dist and championship:
+        athletes_qs = athletes_qs.filter(registrations__championship=championship).distinct()
     if selected_district:
-        athletes_qs = athletes_qs.filter(district=selected_district)
+        athletes_qs = athletes_qs.filter(district__iexact=selected_district)
     if print_status == 'pending':
         athletes_qs = athletes_qs.filter(is_id_card_printed=False)
     elif print_status == 'printed':
@@ -544,23 +575,27 @@ def athlete_id_cards_batch_print(request):
     if request.method == 'POST':
         action = request.POST.get('action')
         selected_ids = request.POST.getlist('selected_athlete_ids')
+        target_qs = Athlete.objects.filter(id__in=selected_ids)
+        if is_restricted_dist:
+            target_qs = target_qs.filter(district__iexact=assigned_district)
         if action == 'mark_printed':
-            updated = Athlete.objects.filter(id__in=selected_ids).update(
+            updated = target_qs.update(
                 is_id_card_printed=True,
                 id_card_printed_at=timezone.now()
             )
             messages.success(request, f"Marked {updated} athlete ID cards as printed.")
         elif action == 'mark_unprinted':
-            updated = Athlete.objects.filter(id__in=selected_ids).update(
+            updated = target_qs.update(
                 is_id_card_printed=False,
                 id_card_printed_at=None
             )
             messages.info(request, f"Reset print status for {updated} athletes.")
         return redirect(f"/athletes/id-cards/batch/?district={selected_district}&status={print_status}")
 
+    available_districts = [assigned_district] if (is_restricted_dist and assigned_district) else get_district_names_for_championship(championship)
     return render(request, 'athletes/id_cards_batch.html', {
         'athletes': athletes_qs,
-        'districts': TELANGANA_DISTRICTS,
+        'districts': available_districts,
         'selected_district': selected_district,
         'print_status': print_status,
         'total_count': athletes_qs.count(),
@@ -602,6 +637,7 @@ def athlete_entries_list(request):
     from accounts.models import RoleChoices
 
     championship = get_active_championship(request)
+    is_restricted_dist, assigned_district = get_strict_district_restriction(request, championship)
     
     # Authorized edit permission check
     can_edit = False
@@ -610,16 +646,24 @@ def athlete_entries_list(request):
             can_edit = True
         elif championship:
             user_roles = get_user_roles_for_championship(request.user, championship)
-            edit_roles = {RoleChoices.ADMIN, RoleChoices.COMPETITION_DIRECTOR, RoleChoices.REGISTRATION_DESK, RoleChoices.DISTRICT_USER}
+            edit_roles = {RoleChoices.ADMIN, RoleChoices.CD, RoleChoices.VENUE_DESK, RoleChoices.DISTRICT_USER}
             if user_roles.intersection(edit_roles):
                 can_edit = True
+
+    if is_restricted_dist and not assigned_district:
+        return _render_district_forbidden(request, championship, assigned_district)
 
     # Handle authorized updates via POST
     if request.method == 'POST' and can_edit:
         action = request.POST.get('action')
         entry_id = request.POST.get('entry_id')
-        entry_obj = EventEntry.objects.filter(id=entry_id).first()
+        entry_obj = EventEntry.objects.filter(id=entry_id).select_related('registration__athlete').first()
         if entry_obj:
+            if is_restricted_dist and (
+                (championship and entry_obj.registration.championship_id != championship.id)
+                or entry_obj.registration.athlete.district.strip().lower() != assigned_district.strip().lower()
+            ):
+                return _render_district_forbidden(request, championship, assigned_district)
             if action == 'update_entry':
                 new_chest = request.POST.get('chest_number', '').strip()
                 new_status = request.POST.get('status')
@@ -640,6 +684,10 @@ def athlete_entries_list(request):
 
     q = request.GET.get('q', '').strip()
     district_filter = request.GET.get('district', '').strip()
+    if is_restricted_dist:
+        if district_filter and district_filter.lower() != assigned_district.lower():
+            return _render_district_forbidden(request, championship, assigned_district)
+        district_filter = assigned_district
     event_filter = request.GET.get('event_type', '').strip()
     category_filter = request.GET.get('category', '').strip()
     gender_filter = request.GET.get('gender', '').strip()
@@ -670,7 +718,7 @@ def athlete_entries_list(request):
         )
 
     if district_filter:
-        entries_qs = entries_qs.filter(registration__athlete__district=district_filter)
+        entries_qs = entries_qs.filter(registration__athlete__district__iexact=district_filter)
 
     if event_filter:
         entries_qs = entries_qs.filter(event_config__event_type=event_filter)
@@ -866,6 +914,7 @@ def athlete_entries_list(request):
     approved_count = entries_all.filter(registration__status=RegistrationStatus.DISTRICT_APPROVED).count()
     pending_count = total_count - cleared_count
 
+    available_districts = [assigned_district] if (is_restricted_dist and assigned_district) else get_district_names_for_championship(championship)
     return render(request, 'athletes/entries_list.html', {
         'championship': championship,
         'entries': page_obj,
@@ -881,7 +930,7 @@ def athlete_entries_list(request):
         'gender_filter': gender_filter,
         'status_filter': status_filter,
         'venue_filter': venue_filter,
-        'districts': TELANGANA_DISTRICTS,
+        'districts': available_districts,
         'event_types': EventType.choices,
         'categories': categories,
         'statuses': RegistrationStatus.choices,
@@ -898,11 +947,21 @@ def athletes_list(request):
     from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
     today = datetime.date.today()
+    active_champ = get_active_championship(request)
+    is_restricted_dist, assigned_district = get_strict_district_restriction(request, active_champ)
+
     q = request.GET.get('q', '').strip()
     district_filter = request.GET.get('district', '').strip()
     gender_filter = request.GET.get('gender', '').strip()
     print_status = request.GET.get('id_status', '').strip()
     age_filter = request.GET.get('age_group', '').strip()
+
+    if is_restricted_dist:
+        if not assigned_district:
+            return _render_district_forbidden(request, active_champ, assigned_district)
+        if district_filter and district_filter.lower() != assigned_district.lower():
+            return _render_district_forbidden(request, active_champ, assigned_district)
+        district_filter = assigned_district
 
     athletes_qs = Athlete.objects.prefetch_related(
         'documents',
@@ -910,6 +969,9 @@ def athletes_list(request):
         'registrations__event_entries__event_config',
         'registrations__event_entries__age_category'
     ).order_by('-id')
+
+    if is_restricted_dist and active_champ:
+        athletes_qs = athletes_qs.filter(registrations__championship=active_champ).distinct()
 
     if q:
         athletes_qs = athletes_qs.filter(
@@ -924,7 +986,7 @@ def athletes_list(request):
         )
 
     if district_filter:
-        athletes_qs = athletes_qs.filter(district=district_filter)
+        athletes_qs = athletes_qs.filter(district__iexact=district_filter)
 
     if gender_filter:
         athletes_qs = athletes_qs.filter(gender=gender_filter)
@@ -951,6 +1013,8 @@ def athletes_list(request):
         athlete_id = request.POST.get('athlete_id')
         target_ath = Athlete.objects.filter(id=athlete_id).first()
         if target_ath:
+            if is_restricted_dist and target_ath.district.strip().lower() != assigned_district.strip().lower():
+                return _render_district_forbidden(request, active_champ, assigned_district)
             if action == 'toggle_print':
                 target_ath.is_id_card_printed = not target_ath.is_id_card_printed
                 target_ath.id_card_printed_at = timezone.now() if target_ath.is_id_card_printed else None
@@ -1031,8 +1095,12 @@ def athletes_list(request):
         wb.save(response)
         return response
 
-    # Global Metrics across full database
+    # Global Metrics across scoped database
     all_athletes = Athlete.objects.all()
+    if is_restricted_dist:
+        all_athletes = all_athletes.filter(district__iexact=assigned_district)
+        if active_champ:
+            all_athletes = all_athletes.filter(registrations__championship=active_champ).distinct()
     total_athletes = all_athletes.count()
     male_count = all_athletes.filter(gender='M').count()
     female_count = all_athletes.filter(gender='F').count()
@@ -1055,7 +1123,7 @@ def athletes_list(request):
         else:
             ath.computed_age = None
 
-    active_champ = get_active_championship(request)
+    available_districts = [assigned_district] if (is_restricted_dist and assigned_district) else get_district_names_for_championship(active_champ)
 
     return render(request, 'athletes/athletes_list.html', {
         'page_obj': page_obj,
@@ -1067,7 +1135,7 @@ def athletes_list(request):
         'printed_count': printed_count,
         'pending_print_count': pending_print_count,
         'unique_districts_count': unique_districts_count,
-        'districts': TELANGANA_DISTRICTS,
+        'districts': available_districts,
         'q': q,
         'district_filter': district_filter,
         'gender_filter': gender_filter,

@@ -91,6 +91,64 @@
         <!-- Left Column: Active Step Content (8 Cols) -->
         <div class="lg:col-span-8 space-y-6">
 
+            {% if not is_create and championship and latest_prov_run %}
+                {% if latest_prov_run.failed_count > 0 or pending_one_time_creds > 0 %}
+                <div class="rounded-2xl border {% if latest_prov_run.failed_count > 0 %}bg-amber-50/80 border-amber-200{% else %}bg-teal-50/70 border-teal-200{% endif %} p-5 shadow-2xs space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-start space-x-3">
+                            <div class="w-9 h-9 rounded-xl {% if latest_prov_run.failed_count > 0 %}bg-amber-100 text-amber-700{% else %}bg-teal-100 text-[#00838f]{% endif %} flex items-center justify-center shrink-0">
+                                <i data-lucide="shield-check" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <div class="text-xs font-black uppercase tracking-wider {% if latest_prov_run.failed_count > 0 %}text-amber-800{% else %}text-teal-800{% endif %}">
+                                    District User Provisioning Summary — {{ championship.state }}
+                                </div>
+                                <p class="text-xs text-slate-700 mt-0.5">
+                                    Found <strong>{{ latest_prov_run.total_districts }}</strong> districts &bull;
+                                    <span class="text-emerald-700 font-bold">{{ latest_prov_run.created_count }} created</span> &bull;
+                                    <span class="text-slate-600 font-semibold">{{ latest_prov_run.skipped_count }} skipped</span> &bull;
+                                    <span class="{% if latest_prov_run.failed_count > 0 %}text-rose-700 font-bold{% else %}text-slate-600{% endif %}">{{ latest_prov_run.failed_count }} failed</span>
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            {% if pending_one_time_creds > 0 %}
+                            <a href="{% url 'district_accounts_export_excel' %}?championship_id={{ championship.id }}"
+                               onclick="return confirm('One-Time Credential Export: Temporary passwords for {{ pending_one_time_creds }} district account(s) will be downloaded once and permanently cleared from temporary storage. Continue?')"
+                               class="px-3.5 py-2 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center space-x-1.5">
+                                <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                                <span>Download Credentials Excel ({{ pending_one_time_creds }})</span>
+                            </a>
+                            <a href="{% url 'district_accounts_print' %}?championship_id={{ championship.id }}" target="_blank"
+                               class="px-3 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl shadow-2xs transition flex items-center space-x-1.5">
+                                <i data-lucide="printer" class="w-3.5 h-3.5 text-slate-500"></i>
+                                <span>Printable Slips</span>
+                            </a>
+                            {% endif %}
+                            {% if latest_prov_run.failed_count > 0 %}
+                            <form method="POST" action="{{ setup_url_base }}?step={{ step }}" class="inline">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="retry_failed_districts">
+                                <button type="submit" class="px-3.5 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition flex items-center space-x-1.5">
+                                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                    <span>Retry Failed ({{ latest_prov_run.failed_count }})</span>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if latest_prov_run.failed_districts %}
+                    <div class="bg-white/90 border border-amber-200 rounded-xl p-3 text-[11px] text-rose-700 space-y-1">
+                        <div class="font-bold">Failed Districts:</div>
+                        {% for f in latest_prov_run.failed_districts %}
+                        <div>&bull; <strong>{{ f.district_name }}</strong>: {{ f.error }}</div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endif %}
+            {% endif %}
+
             <!-- ========================================== -->
             <!-- STEP 1: BASICS & HEADER SNIPPET -->
             <!-- ========================================== -->
@@ -937,6 +995,13 @@
                     </div>
 
                     <div class="flex justify-between items-center">
+                        <span class="text-slate-500 font-medium">State / UT:</span>
+                        <span class="font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-md text-[11px]">
+                            {{ championship.state|default:"Telangana" }}
+                        </span>
+                    </div>
+
+                    <div class="flex justify-between items-center">
                         <span class="text-slate-500 font-medium">Dates:</span>
                         <span class="font-semibold text-slate-800">
                             {{ championship.start_date|date:"d M" }} – {{ championship.end_date|date:"d M Y" }}
@@ -975,6 +1040,68 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Card 2: Automatic District Provisioning Summary -->
+            {% if not is_create and championship %}
+            <div class="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-4">
+                <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+                    <div>
+                        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">District Accounts Provisioning</h3>
+                        <p class="text-[11px] text-slate-500 mt-0.5">{{ championship.state }} Geography Master</p>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-teal-50 text-[#00838f] border border-teal-200">
+                        {{ active_district_accounts_count }}/{{ expected_districts_count }} Active
+                    </span>
+                </div>
+
+                {% if latest_prov_run %}
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Total Districts</div>
+                        <div class="text-lg font-black text-slate-900">{{ latest_prov_run.total_districts }}</div>
+                    </div>
+                    <div class="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-2.5">
+                        <div class="text-[10px] font-bold text-emerald-700 uppercase">Created</div>
+                        <div class="text-lg font-black text-emerald-800">{{ latest_prov_run.created_count }}</div>
+                    </div>
+                    <div class="bg-blue-50/70 border border-blue-200/80 rounded-xl p-2.5">
+                        <div class="text-[10px] font-bold text-blue-700 uppercase">Skipped</div>
+                        <div class="text-lg font-black text-blue-800">{{ latest_prov_run.skipped_count }}</div>
+                    </div>
+                    <div class="{% if latest_prov_run.failed_count > 0 %}bg-rose-50 border-rose-200{% else %}bg-slate-50 border-slate-200/80{% endif %} border rounded-xl p-2.5">
+                        <div class="text-[10px] font-bold {% if latest_prov_run.failed_count > 0 %}text-rose-700{% else %}text-slate-500{% endif %} uppercase">Failed</div>
+                        <div class="text-lg font-black {% if latest_prov_run.failed_count > 0 %}text-rose-800{% else %}text-slate-900{% endif %}">{{ latest_prov_run.failed_count }}</div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="space-y-2 pt-1">
+                    {% if pending_one_time_creds > 0 %}
+                    <a href="{% url 'district_accounts_export_excel' %}?championship_id={{ championship.id }}"
+                       onclick="return confirm('One-Time Credential Export: Temporary passwords for {{ pending_one_time_creds }} district account(s) will be downloaded once and permanently cleared from temporary storage. Continue?')"
+                       class="w-full py-2 px-3 text-xs font-bold text-white bg-[#00838f] hover:bg-[#006978] rounded-xl shadow-xs transition flex items-center justify-center space-x-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Download Credentials ({{ pending_one_time_creds }} Pending)</span>
+                    </a>
+                    {% endif %}
+
+                    <a href="{% url 'users_and_permissions' %}?tab=district_accounts&championship_id={{ championship.id }}"
+                       class="w-full py-2 px-3 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition flex items-center justify-center space-x-1.5">
+                        <i data-lucide="users" class="w-3.5 h-3.5 text-teal-700"></i>
+                        <span>Generated District Accounts</span>
+                    </a>
+
+                    <form method="POST" action="{{ setup_url_base }}?step={{ step }}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="provision_districts">
+                        <button type="submit" class="w-full py-2 px-3 text-xs font-bold text-teal-800 bg-teal-50/80 hover:bg-teal-100 border border-teal-200 rounded-xl transition flex items-center justify-center space-x-1.5">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                            <span>Sync / Provision Missing Districts</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endif %}
 
         </div>
 

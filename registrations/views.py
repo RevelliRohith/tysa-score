@@ -5,12 +5,16 @@ from django.contrib import messages
 from django.db.models import Q
 from .models import ChampionshipRegistration, EventEntry, RegistrationStatus
 from championships.models import Championship, DistrictQuota
+from championships.india_geo import get_district_names_for_championship
 from championships.services import ChampionshipService
 from django.utils import timezone
 from config.districts import TELANGANA_DISTRICTS
 from athletes.models import AthleteDocument
 from accounts.models import RoleChoices, ScopedRole
-from accounts.permissions import get_active_championship, role_required, get_user_roles_for_request
+from accounts.permissions import (
+    get_active_championship, role_required, get_user_roles_for_request,
+    get_district_scope_for_user,
+)
 
 @role_required(RoleChoices.ADMIN, RoleChoices.DISTRICT_USER)
 def district_approvals(request):
@@ -24,15 +28,27 @@ def district_approvals(request):
     user_roles = get_user_roles_for_request(request, championship)
     is_admin = request.user.is_superuser or (RoleChoices.ADMIN in user_roles)
 
-    # Resolve assigned district
-    user_scoped = ScopedRole.objects.filter(user=request.user, role=RoleChoices.DISTRICT_USER).first()
-    assigned_district = user_scoped.district if user_scoped else getattr(request.user, 'district', '')
+    # Resolve assigned district strictly for the active championship
+    assigned_district = get_district_scope_for_user(request.user, championship)
+    requested_district = request.GET.get('district', '').strip()
 
     if is_admin:
-        selected_district = request.GET.get('district', '').strip()
+        selected_district = requested_district
         districts = DistrictQuota.objects.filter(championship=championship) if championship else DistrictQuota.objects.none()
     else:
-        # Strict enforcement: district user can ONLY view their assigned district
+        # Strict enforcement: district user must belong to a district and ONLY view their assigned district & championship
+        if not assigned_district:
+            return render(request, '403.html', {
+                'message': "Access denied: No district assignment is active for your account in this championship.",
+                'current_role': 'District User',
+                'active_championship': championship,
+            }, status=403)
+        if requested_district and requested_district.lower() != assigned_district.lower():
+            return render(request, '403.html', {
+                'message': f"Access denied: You are restricted to {assigned_district} district only.",
+                'current_role': f"District Officer ({assigned_district})",
+                'active_championship': championship,
+            }, status=403)
         selected_district = assigned_district
         districts = DistrictQuota.objects.filter(championship=championship, district_name__iexact=assigned_district) if championship else DistrictQuota.objects.none()
 
@@ -100,7 +116,7 @@ def district_approvals(request):
             approved_count = 0
             for r_id in selected_ids:
                 reg_obj = ChampionshipRegistration.objects.filter(id=r_id, championship=championship).first()
-                if reg_obj and (is_admin or reg_obj.athlete.district == assigned_district):
+                if reg_obj and (is_admin or reg_obj.athlete.district.strip().lower() == assigned_district.strip().lower()):
                     success = ChampionshipService.approve_district_registration(reg_obj.id, request.user)
                     if success:
                         approved_count += 1
@@ -112,9 +128,12 @@ def district_approvals(request):
         reg = get_object_or_404(ChampionshipRegistration, id=reg_id, championship=championship)
 
         # Ensure district user cannot modify another district's athlete
-        if not is_admin and reg.athlete.district != assigned_district:
-            messages.error(request, "Permission denied: You can only approve athletes from your assigned district.")
-            return redirect('district_approvals')
+        if not is_admin and reg.athlete.district.strip().lower() != assigned_district.strip().lower():
+            return render(request, '403.html', {
+                'message': f"Permission denied: You can only manage registrations from {assigned_district}.",
+                'current_role': f"District Officer ({assigned_district})",
+                'active_championship': championship,
+            }, status=403)
 
         if decision == 'approve':
             success = ChampionshipService.approve_district_registration(reg.id, request.user)
@@ -176,7 +195,8 @@ def venue_verification(request):
     mode = request.GET.get('mode', 'individual')
     query = request.GET.get('q', '').strip()
     district_filter = request.GET.get('district', '').strip()
-    bulk_district = request.GET.get('bulk_district', '').strip() or TELANGANA_DISTRICTS[0]
+    champ_districts = get_district_names_for_championship(championship)
+    bulk_district = request.GET.get('bulk_district', '').strip() or (champ_districts[0] if champ_districts else TELANGANA_DISTRICTS[0])
     
     matches = []
     selected_registration = None
@@ -331,7 +351,7 @@ def venue_verification(request):
         'query': query,
         'district_filter': district_filter,
         'bulk_district': bulk_district,
-        'districts': TELANGANA_DISTRICTS,
+        'districts': champ_districts,
         'matches': matches,
         'selected_registration': selected_registration,
         'athlete_age': athlete_age,

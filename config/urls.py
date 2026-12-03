@@ -31,12 +31,18 @@ urlpatterns = [
     # 01_Login & Dashboard
     path('accounts/login/', accounts_views.login_view, name='login'),
     path('accounts/logout/', accounts_views.logout_view, name='logout'),
+    path('accounts/change-password/', accounts_views.change_password_view, name='district_change_password'),
     path('accounts/role-select/', accounts_views.role_select_view, name='role_select'),
     path('accounts/no-role/', accounts_views.no_role_assigned, name='no_role_assigned'),
     path('dashboard/', accounts_views.admin_dashboard, name='admin_dashboard'),
     path('cd/dashboard/', comp_views.cd_dashboard, name='cd_dashboard'),
     path('accounts/users/', accounts_views.users_and_permissions, name='users_and_permissions'),
     path('accounts/users-and-permissions/', accounts_views.users_and_permissions, name='users_and_permissions_dash'),
+    path('accounts/district-accounts/', accounts_views.generated_district_accounts, name='generated_district_accounts'),
+    path('accounts/district-accounts/action/', accounts_views.district_accounts_action, name='district_accounts_action'),
+    path('accounts/district-accounts/<int:account_id>/reveal-once/', accounts_views.district_account_reveal_once, name='district_account_reveal_once'),
+    path('accounts/district-accounts/export/excel/', accounts_views.district_accounts_export_excel, name='district_accounts_export_excel'),
+    path('accounts/district-accounts/print/', accounts_views.district_accounts_print, name='district_accounts_print'),
     path('registers/', accounts_views.registers_view, name='registers_view'),
     path('registers/attendance/', accounts_views.attendance_and_duties, name='attendance_and_duties'),
 

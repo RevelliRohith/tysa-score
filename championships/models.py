@@ -121,10 +121,10 @@ class EventConfiguration(models.Model):
     total_asanas = models.PositiveIntegerField(default=7, help_text="7 for Traditional, 10 for Artistic/Rhythmic")
     max_batch_size = models.PositiveIntegerField(default=5, help_text="Simultaneous athletes on stage: 1-5 prelims, 1-3 finals for Traditional")
     
-    prelim_compulsory_count = models.PositiveIntegerField(default=4)
-    prelim_optional_count = models.PositiveIntegerField(default=3)
-    final_compulsory_count = models.PositiveIntegerField(default=2)
-    final_optional_count = models.PositiveIntegerField(default=5)
+    prelim_compulsory_count = models.PositiveIntegerField(default=5)
+    prelim_optional_count = models.PositiveIntegerField(default=2)
+    final_compulsory_count = models.PositiveIntegerField(default=4)
+    final_optional_count = models.PositiveIntegerField(default=3)
     
     rule_preset_version = models.CharField(max_length=50, default="v1.0-official")
 
@@ -192,3 +192,28 @@ class DistrictQuota(models.Model):
 
     def __str__(self):
         return f"{self.district_name}: {self.quota_used}/{self.quota_limit} in {self.championship.code}"
+
+
+class TraditionalCompulsoryAsanaConfig(models.Model):
+    """
+    Admin-configured common compulsory asanas for Traditional Yogasana
+    per Championship, Age Category, and Round (Quarter Final=5, Semi Final=5, Final=4).
+    """
+    ROUND_CHOICES = [
+        ('PRELIMINARY', 'Quarter Final / Preliminary (5 Compulsory)'),
+        ('SEMI_FINAL', 'Semi Final (5 Compulsory)'),
+        ('FINAL', 'Final (4 Compulsory)'),
+    ]
+    championship = models.ForeignKey(Championship, on_delete=models.CASCADE, related_name='traditional_compulsory_configs')
+    age_category = models.ForeignKey(AgeCategory, on_delete=models.CASCADE, related_name='traditional_compulsory_configs')
+    round_type = models.CharField(max_length=20, choices=ROUND_CHOICES)
+    sequence_order = models.PositiveIntegerField()
+    asana = models.ForeignKey('catalogue.Asana', on_delete=models.CASCADE)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['round_type', 'sequence_order']
+        unique_together = ('championship', 'age_category', 'round_type', 'sequence_order')
+
+    def __str__(self):
+        return f"{self.championship.code} | {self.age_category.name} | {self.round_type} #{self.sequence_order}: {self.asana.code}"

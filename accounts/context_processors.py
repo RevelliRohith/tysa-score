@@ -1,7 +1,8 @@
 from .models import RoleChoices, ScopedRole
 from .permissions import (
     is_system_admin, get_authorized_championships, get_active_championship,
-    get_user_roles_for_request, get_role_navigation_items, get_user_workspaces
+    get_user_roles_for_request, get_role_navigation_items, get_user_workspaces,
+    get_district_scope_for_user,
 )
 from championships.models import Championship
 from athletes.models import Athlete
@@ -94,10 +95,7 @@ def user_roles(request):
 
     user_district = ''
     if is_district and champ:
-        from django.db.models import Q
-        dist_role = ScopedRole.objects.filter(user=user, role=RoleChoices.DISTRICT_USER).filter(Q(championship=champ) | Q(championship__isnull=True)).first()
-        if dist_role and dist_role.district:
-            user_district = dist_role.district
+        user_district = get_district_scope_for_user(user, champ)
     elif hasattr(user, 'judge_profile') and user.judge_profile.district:
         user_district = user.judge_profile.district
 
