@@ -57,6 +57,18 @@ class EventEntry(models.Model):
     chest_number = models.CharField(max_length=20, blank=True, db_index=True)
     is_pair = models.BooleanField(default=False)
     is_scratched = models.BooleanField(default=False)
+    qualified_round = models.CharField(max_length=20, default='PRELIMINARY', choices=[
+        ('PRELIMINARY', 'Quarter Final / Preliminary'),
+        ('SEMI_FINAL', 'Semi Final'),
+        ('FINAL', 'Final'),
+    ])
+    round_selection_status = models.CharField(max_length=20, default='SUBMITTED', choices=[
+        ('NOT_STARTED', 'Not Started'),
+        ('PENDING', 'Selection Pending'),
+        ('DRAFT', 'Draft'),
+        ('SUBMITTED', 'Submitted'),
+        ('LOCKED', 'Locked'),
+    ])
     
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -124,3 +136,47 @@ class AsanaSequenceItem(models.Model):
 
     def __str__(self):
         return f"Item {self.sequence_order}: {self.declared_code} ({self.declared_name})"
+
+
+def allocate_event_chest_number(event_entry):
+    """
+    Atomically allocates the next sequential chest number for an EventEntry
+    scoped independently to (championship, event_config).
+    Never regenerates an already-allocated chest number.
+    """
+    import re
+    from django.db import transaction
+
+    if not event_entry or event_entry.chest_number:
+        return event_entry.chest_number if event_entry else ''
+
+    with transaction.atomic():
+        locked_entry = EventEntry.objects.select_for_update().select_related(
+            'event_config__championship'
+        ).get(pk=event_entry.pk)
+        if locked_entry.chest_number:
+            return locked_entry.chest_number
+
+        champ = locked_entry.event_config.championship
+        prefix = champ.chest_prefix or 'CH-'
+        start_num = champ.chest_start_number or 1
+        digits = champ.chest_digits or 3
+
+        existing = EventEntry.objects.filter(
+            event_config=locked_entry.event_config
+        ).exclude(chest_number='').values_list('chest_number', flat=True)
+
+        max_num = start_num - 1
+        for ch in existing:
+            if ch.startswith(prefix):
+                tail = ch[len(prefix):]
+                m = re.match(r'^(\d+)$', tail)
+                if m:
+                    max_num = max(max_num, int(m.group(1)))
+
+        next_num = max_num + 1
+        chest_str = f"{prefix}{next_num:0{digits}d}"
+        locked_entry.chest_number = chest_str
+        locked_entry.save(update_fields=['chest_number'])
+        event_entry.chest_number = chest_str
+        return chest_str

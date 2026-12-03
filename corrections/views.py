@@ -12,6 +12,7 @@ from .services import (
     resubmit_judge_correction,
     finalize_performance_by_cd
 )
+from .dossier import build_cd_performance_dossier
 from scoring.models import Performance, PerformanceStatus, JudgeSubmission, AsanaScoreItem
 from scoring.services import calculate_performance_score
 from championships.models import Championship, EventConfiguration
@@ -280,7 +281,7 @@ def cd_corrections(request):
     active_dq = None
     latest_dq = None
     can_reinstate = False
-
+    dossier = None
     if selected_perf:
         from accounts.permissions import user_can_reinstate_performance
         can_reinstate = user_can_reinstate_performance(request.user, selected_perf)[0]
@@ -288,7 +289,7 @@ def cd_corrections(request):
         active_dq = selected_perf.active_disqualification
         latest_dq = selected_perf.latest_disqualification
         athlete = selected_perf.event_entry.registration.athlete
-        score_calc = calculate_performance_score(selected_perf)
+        score_calc = calculate_performance_score(selected_perf, persist=False)
         submissions = JudgeSubmission.objects.filter(
             performance=selected_perf
         ).select_related('judge').prefetch_related('items').order_by('judge_role', '-version')
@@ -317,6 +318,13 @@ def cd_corrections(request):
         correction_history = list(CDCorrectionGrant.objects.filter(
             performance=selected_perf
         ).select_related('judge_submission', 'granted_by', 'revoked_by', 'resubmitted_by').order_by('-granted_at'))
+
+        dossier = build_cd_performance_dossier(
+            performance=selected_perf,
+            championship=championship,
+            score_calc=score_calc,
+            assigned_panel=assigned_panel,
+        )
 
     # Filter dropdown choices
     from championships.models import AgeCategory
@@ -350,6 +358,7 @@ def cd_corrections(request):
         'active_dq': active_dq,
         'latest_dq': latest_dq,
         'can_reinstate': can_reinstate,
+        'dossier': dossier,
         'active_grants': grants,
         'can_unlock': can_unlock,
         # Filter options
@@ -401,7 +410,12 @@ def jury_view(request):
         performances = performances.filter(round_type=round_type)
 
     selected_perf_id = request.GET.get('select_id')
-    selected_perf = performances.filter(id=selected_perf_id).first() if selected_perf_id else performances.first()
+    has_searched = bool(query or district or event_id or round_type or selected_perf_id)
+    if not has_searched:
+        performances = performances.none()
+        selected_perf = None
+    else:
+        selected_perf = performances.filter(id=selected_perf_id).first() if selected_perf_id else performances.first()
 
     submissions = selected_perf.submissions.prefetch_related('items').all() if selected_perf else []
     score_calc = calculate_performance_score(selected_perf) if selected_perf else None

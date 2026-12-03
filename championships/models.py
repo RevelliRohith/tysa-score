@@ -94,6 +94,9 @@ class Championship(models.Model):
     
     # Official Appeal Fee (COP Page 18: configurable in settings, defaults to Rs. 1,000)
     appeal_fee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('1000.00'), help_text="Official State Championship appeal fee (INR)")
+    chest_prefix = models.CharField(max_length=20, default='CH-', help_text="Chest number prefix (e.g. TYSA or CH-)")
+    chest_start_number = models.PositiveIntegerField(default=101, help_text="Starting serial number")
+    chest_digits = models.PositiveIntegerField(default=3, help_text="Zero-padded serial digit length")
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

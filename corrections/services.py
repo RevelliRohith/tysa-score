@@ -10,31 +10,107 @@ from accounts.permissions import user_can_grant_correction
 from audit.models import AuditLog
 
 def build_submission_snapshot(sub):
-    """Generates an immutable JSON-serializable snapshot of a submission and its items."""
+    """
+    Generates an immutable JSON-serializable snapshot of a submission, its items,
+    time evaluations, artistry deductions, and evaluator penalties.
+    """
+    from scoring.models import EvaluatorIncident
+
+    perf = sub.performance
+    items_list = [
+        {
+            'sequence_order': itm.sequence_order,
+            'hold_duration_seconds': str(itm.hold_duration_seconds),
+            'timing_contribution': str(itm.timing_contribution),
+            'timing_penalty': str(itm.timing_penalty),
+            'timing_penalty_reason': itm.timing_penalty_reason or '',
+            'attempt_number': itm.attempt_number,
+            'raw_item_score': str(itm.raw_item_score),
+            'effective_item_score': str(itm.effective_item_score),
+            'execution_score': str(itm.execution_score),
+            'posture_score': str(itm.posture_score),
+            'stability_score': str(itm.stability_score),
+            'chest_a_execution': str(itm.chest_a_execution),
+            'chest_a_bv': str(itm.chest_a_bv),
+            'chest_b_execution': str(itm.chest_b_execution),
+            'chest_b_bv': str(itm.chest_b_bv),
+            'formation_score': str(itm.formation_score),
+            'base_value': str(itm.base_value),
+            'is_valid': itm.is_valid,
+            'invalid_reason': itm.invalid_reason or '',
+        }
+        for itm in sub.items.all().order_by('sequence_order')
+    ]
+
+    meta = dict(sub.calculation_metadata or {})
+    incidents_snap = [
+        {
+            'id': inc.id,
+            'incident_type': inc.incident_type,
+            'incident_label': inc.get_incident_type_display(),
+            'affected_item_numbers': inc.affected_item_numbers or '',
+            'player_target': inc.player_target,
+            'penalty_marks': str(inc.penalty_marks),
+            'zeroes_item': inc.zeroes_item,
+            'evidence_notes': inc.evidence_notes or '',
+            'chief_decision': inc.chief_decision or '',
+        }
+        for inc in EvaluatorIncident.objects.filter(performance=perf).order_by('id')
+    ]
+
+    artistry_bd = getattr(sub, 'artistry_breakdown', None)
+    artistry_snap = None
+    if artistry_bd:
+        artistry_snap = {
+            'costume': str(artistry_bd.costume),
+            'theme_music': str(artistry_bd.theme_music),
+            'character_expression': str(artistry_bd.character_expression),
+            'rhythm_artistic_steps': str(artistry_bd.rhythm_artistic_steps),
+            'use_of_floor': str(artistry_bd.use_of_floor),
+            'artistry_deductions': str(artistry_bd.artistry_deductions),
+            'deductions': str(artistry_bd.deductions),
+            'total_artistry': str(artistry_bd.total_artistry),
+        }
+
+    # Total penalty marks associated with this submission role
+    penalty_total = Decimal('0.00')
+    if sub.judge_role in ('EVALUATOR', 'EVALUATOR_1', 'EVALUATOR_2'):
+        for inc in incidents_snap:
+            if inc['chief_decision'] != 'REJECTED':
+                penalty_total += Decimal(inc['penalty_marks'] or '0.00')
+        for mp in meta.get('penalties', []):
+            try:
+                penalty_total += Decimal(str(mp.get('points', '0.00')))
+            except Exception:
+                pass
+    elif sub.judge_role == 'TIME_JUDGE':
+        for tp in meta.get('traditional_t_penalties', []):
+            try:
+                penalty_total += Decimal(str(tp.get('penalty_amount', '0.00')))
+            except Exception:
+                pass
+        for itm in items_list:
+            try:
+                penalty_total += Decimal(itm['timing_penalty'] or '0.00')
+            except Exception:
+                pass
+    elif artistry_bd:
+        penalty_total = artistry_bd.artistry_deductions or artistry_bd.deductions or Decimal('0.00')
+
     return {
         'submission_id': sub.id,
         'judge_role': sub.judge_role,
         'judge_id': sub.judge_id,
-        'judge_name': (sub.judge.full_name or sub.judge.username) if sub.judge else 'Unassigned',
+        'judge_name': (sub.judge.full_name or sub.judge.email) if sub.judge else 'Unassigned',
         'raw_total': str(sub.raw_total),
         'effective_total': str(sub.effective_total),
+        'penalty_total': str(penalty_total),
         'version': sub.version,
         'submitted_at': sub.submitted_at.isoformat() if sub.submitted_at else None,
-        'items': [
-            {
-                'sequence_order': itm.sequence_order,
-                'hold_duration_seconds': str(itm.hold_duration_seconds),
-                'timing_contribution': str(itm.timing_contribution),
-                'raw_item_score': str(itm.raw_item_score),
-                'effective_item_score': str(itm.effective_item_score),
-                'execution_score': str(itm.execution_score),
-                'posture_score': str(itm.posture_score),
-                'stability_score': str(itm.stability_score),
-                'is_valid': itm.is_valid,
-                'invalid_reason': itm.invalid_reason or '',
-            }
-            for itm in sub.items.all().order_by('sequence_order')
-        ]
+        'calculation_metadata': meta,
+        'artistry_snapshot': artistry_snap,
+        'evaluator_incidents_snapshot': incidents_snap,
+        'items': items_list,
     }
 
 def grant_correction_access(user, performance_id, submission_id, reason, championship, remarks=""):
@@ -114,7 +190,7 @@ def grant_correction_access(user, performance_id, submission_id, reason, champio
                 'judge_id': sub.judge_id,
                 'reason': reason,
                 'remarks': remarks,
-                'granted_by': user.username,
+                'granted_by': user.full_name or user.email,
                 'original_snapshot': snapshot,
             },
             user=user
@@ -165,7 +241,7 @@ def revoke_correction_access(user, grant_id, championship):
                 'performance_id': grant.performance_id,
                 'chest_number': grant.performance.chest_number,
                 'judge_role': sub.judge_role,
-                'revoked_by': user.username,
+                'revoked_by': user.full_name or user.email,
             },
             user=user
         )
