@@ -73,16 +73,74 @@ def athlete_register_step1(request):
         dob_str = request.POST.get('dob')
         gender = request.POST.get('gender', 'M')
         guardian_name = request.POST.get('guardian_name', '').strip()
-        district = request.POST.get('district', available_districts[0] if available_districts else 'Mancherial')
+        from championships.models import IndianState, IndianDistrict
+        champ_state = championship.state_ref if championship else None
+        if not champ_state or not champ_state.is_active:
+            return render(request, 'athletes/step1_personal.html', {
+                'athlete': athlete,
+                'districts': available_districts,
+                'championship': championship,
+                'error_message': 'Championship state is not configured or inactive.',
+            }, status=400)
+
+        submitted_state_ref = request.POST.get('state_ref', '').strip()
+        submitted_state = request.POST.get('state', '').strip()
+        if submitted_state_ref:
+            if not submitted_state_ref.isdigit() or int(submitted_state_ref) != champ_state.id:
+                return render(request, 'athletes/step1_personal.html', {
+                    'athlete': athlete,
+                    'districts': available_districts,
+                    'championship': championship,
+                    'error_message': f'Invalid state: registration is locked to {champ_state.name}.',
+                }, status=400)
+        if submitted_state and submitted_state.lower() != champ_state.name.lower():
+            return render(request, 'athletes/step1_personal.html', {
+                'athlete': athlete,
+                'districts': available_districts,
+                'championship': championship,
+                'error_message': f'Invalid state: registration is locked to {champ_state.name}.',
+            }, status=400)
+
+        submitted_dist_ref = request.POST.get('district_ref', '').strip()
+        district_input = request.POST.get('district', '').strip()
+        dist_obj = None
+        if submitted_dist_ref:
+            if not submitted_dist_ref.isdigit():
+                return render(request, 'athletes/step1_personal.html', {
+                    'athlete': athlete,
+                    'districts': available_districts,
+                    'championship': championship,
+                    'error_message': 'Invalid district identifier.',
+                }, status=400)
+            dist_obj = IndianDistrict.objects.filter(
+                id=int(submitted_dist_ref), state=champ_state, is_active=True
+            ).first()
+        elif district_input:
+            dist_obj = IndianDistrict.objects.filter(
+                name__iexact=district_input, state=champ_state, is_active=True
+            ).first()
+
+        if not dist_obj:
+            return render(request, 'athletes/step1_personal.html', {
+                'athlete': athlete,
+                'districts': available_districts,
+                'championship': championship,
+                'error_message': f'Selected district does not belong to {champ_state.name} or is inactive.',
+            }, status=400)
+
+        district = dist_obj.name
         if is_restricted_dist:
             if not assigned_district:
                 return _render_district_forbidden(request, championship, assigned_district)
-            if district and district.strip().lower() != assigned_district.strip().lower():
+            if district.strip().lower() != assigned_district.strip().lower():
                 return _render_district_forbidden(
                     request, championship, assigned_district,
                     f"Permission denied: District officers may only register athletes in {assigned_district}."
                 )
             district = assigned_district
+            dist_obj = IndianDistrict.objects.filter(
+                name__iexact=district, state=champ_state, is_active=True
+            ).first() or dist_obj
         mobile = request.POST.get('mobile', '').strip()
         email = request.POST.get('email', '').strip()
         academy = request.POST.get('academy_name', '').strip() or request.POST.get('academy', '').strip()
@@ -96,6 +154,8 @@ def athlete_register_step1(request):
             athlete.dob = dob
             athlete.gender = gender
             athlete.guardian_name = guardian_name
+            athlete.state = champ_state
+            athlete.district_ref = dist_obj
             athlete.district = district
             athlete.mobile = mobile
             athlete.email = email
@@ -110,6 +170,8 @@ def athlete_register_step1(request):
                 dob=dob,
                 gender=gender,
                 guardian_name=guardian_name,
+                state=champ_state,
+                district_ref=dist_obj,
                 district=district,
                 mobile=mobile,
                 email=email,

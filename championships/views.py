@@ -126,6 +126,7 @@ def championship_create(request):
         venue_name = request.POST.get('venue_name', '').strip()
         venue_city = request.POST.get('venue_city', 'Hyderabad').strip()
         venue_address = request.POST.get('venue_address', '').strip()
+        state_ref_id = request.POST.get('state_ref', '').strip()
         state_val = request.POST.get('state', '').strip() or 'Telangana'
         start_date = request.POST.get('start_date')
         end_date = request.POST.get('end_date')
@@ -133,9 +134,14 @@ def championship_create(request):
         reg_end = request.POST.get('registration_end')
         cutoff_date = request.POST.get('age_cutoff_date')
 
-        state_obj, _ = get_state_and_districts(state_val)
+        state_obj = None
+        if state_ref_id:
+            if state_ref_id.isdigit():
+                state_obj = IndianState.objects.filter(id=int(state_ref_id), is_active=True).first()
         if not state_obj:
-            messages.error(request, f"Please select a valid Indian State / Union Territory (got '{state_val}').")
+            state_obj, _ = get_state_and_districts(state_val)
+        if not state_obj:
+            messages.error(request, f"Please select a valid Indian State / Union Territory (got '{state_ref_id or state_val}').")
             return render(request, 'championships/setup.html', {
                 'championship': None,
                 'is_create': True,
@@ -278,12 +284,19 @@ def championship_setup(request, champ_id):
             championship.venue_name = request.POST.get('venue_name', championship.venue_name).strip()
             championship.venue_city = request.POST.get('venue_city', championship.venue_city).strip()
             championship.venue_address = request.POST.get('venue_address', championship.venue_address).strip()
+            state_ref_id = request.POST.get('state_ref', '').strip()
             state_val = request.POST.get('state', '').strip()
-            if state_val and is_valid_state(state_val):
-                state_obj, _ = get_state_and_districts(state_val)
-                if state_obj:
-                    championship.state = state_obj.name
-                    championship.state_ref = state_obj
+            if state_ref_id or state_val:
+                state_obj = None
+                if state_ref_id and state_ref_id.isdigit():
+                    state_obj = IndianState.objects.filter(id=int(state_ref_id), is_active=True).first()
+                if not state_obj and state_val and is_valid_state(state_val):
+                    state_obj, _ = get_state_and_districts(state_val)
+                if not state_obj:
+                    messages.error(request, f"Please select a valid Indian State / Union Territory (got '{state_ref_id or state_val}').")
+                    return redirect(f"{reverse('championship_setup', args=[championship.id])}?step=basics")
+                championship.state = state_obj.name
+                championship.state_ref = state_obj
             
             s_date = request.POST.get('start_date')
             e_date = request.POST.get('end_date')
@@ -305,6 +318,16 @@ def championship_setup(request, champ_id):
             championship.save()
 
             state_changed = (championship.state or '').strip().lower() != (old_state or '').strip().lower()
+            if state_changed:
+                affected_regs = championship.registrations.count()
+                affected_panels = championship.panels.count()
+                if affected_regs or affected_panels:
+                    messages.warning(
+                        request,
+                        f"Championship state changed from {old_state} to {championship.state}. "
+                        f"Existing records ({affected_regs} athlete registration(s), {affected_panels} judge panel(s)) "
+                        f"were preserved without modifying historical athlete or judge geographical data; please review their eligibility."
+                    )
             has_active_dist_accounts = DistrictAccount.objects.filter(
                 championship=championship,
                 is_archived=False,
@@ -808,8 +831,14 @@ def api_geo_districts(request):
     state_id = request.GET.get('state_id')
     state_name = request.GET.get('state_name')
     qs = IndianDistrict.objects.filter(is_active=True, state__is_active=True)
-    if state_id:
-        qs = qs.filter(state_id=state_id)
+    if state_id is not None and state_id != '':
+        try:
+            state_id_int = int(state_id)
+            if state_id_int <= 0:
+                raise ValueError("state_id must be positive")
+        except (ValueError, TypeError):
+            return JsonResponse({'error': 'Invalid state_id. Must be a positive integer.'}, status=400)
+        qs = qs.filter(state_id=state_id_int)
     elif state_name:
         qs = qs.filter(state__name=state_name)
     else:

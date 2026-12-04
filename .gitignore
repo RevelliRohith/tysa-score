@@ -54,3 +54,7 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Local production and media backups
+backups/
+*.dump

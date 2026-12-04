@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -132,15 +133,40 @@ def universal_judge_register(request):
     experience, district, and credentials.
     """
     if request.method == 'POST':
+        from championships.models import IndianState, IndianDistrict
         full_name = request.POST.get('full_name', '').strip()
         email = request.POST.get('email', '').strip()
         mobile = request.POST.get('mobile', '').strip()
+        state_ref_id = request.POST.get('state_ref', '').strip()
+        state_name = request.POST.get('state', '').strip()
+        district_ref_id = request.POST.get('district_ref', '').strip()
         district = request.POST.get('district', '').strip()
         cert_level = request.POST.get('certification_level')
         cert_authority = request.POST.get('certification_authority', 'Yogasana Bharat / State Assoc')
         cert_number = request.POST.get('certificate_number', '').strip()
         exp_years = int(request.POST.get('experience_years', 1))
         password = request.POST.get('password')
+
+        state_obj = None
+        if state_ref_id:
+            if state_ref_id.isdigit():
+                state_obj = IndianState.objects.filter(id=int(state_ref_id), is_active=True).first()
+        elif state_name:
+            state_obj = IndianState.objects.filter(name__iexact=state_name, is_active=True).first()
+
+        dist_obj = None
+        if state_obj:
+            if district_ref_id and district_ref_id.isdigit():
+                dist_obj = IndianDistrict.objects.filter(id=int(district_ref_id), state=state_obj, is_active=True).first()
+            elif district:
+                dist_obj = IndianDistrict.objects.filter(name__iexact=district, state=state_obj, is_active=True).first()
+
+        if not state_obj or not dist_obj:
+            return render(request, 'judges/register.html', {
+                'cert_levels': CertificationLevel.choices,
+                'states': IndianState.objects.filter(is_active=True).order_by('name'),
+                'error_message': 'Please select a valid State / UT and a District belonging to that State.',
+            }, status=400)
 
         if User.objects.filter(email=email).exists():
             messages.error(request, "An account with this email already exists. Please sign in or contact Admin.")
@@ -160,16 +186,19 @@ def universal_judge_register(request):
             certification_authority=cert_authority,
             certificate_number=cert_number,
             experience_years=exp_years,
-            district=district,
+            state=state_obj,
+            district_ref=dist_obj,
+            district=dist_obj.name,
             approval_status=ApprovalStatus.PENDING
         )
 
         messages.success(request, "Judge application submitted successfully! Pending System Admin review and approval before scoring desk access.")
         return redirect('login')
 
+    from championships.models import IndianState
     return render(request, 'judges/register.html', {
         'cert_levels': CertificationLevel.choices,
-        'districts': TELANGANA_DISTRICTS,
+        'states': IndianState.objects.filter(is_active=True).order_by('name'),
     })
 
 @login_required
@@ -283,7 +312,37 @@ def judge_approval_queue(request):
     if tab not in ['universal', 'applications', 'qualifications']:
         tab = 'universal'
 
-    all_judges = UniversalJudge.objects.select_related('user', 'approved_by').all().order_by('-id')
+    from django.db.models import Q
+    from championships.models import IndianState, IndianDistrict
+
+    all_judges = UniversalJudge.objects.select_related('user', 'approved_by', 'state', 'district_ref').all().order_by('-id')
+
+    q = request.GET.get('q', '').strip()
+    state_filter = request.GET.get('state_id', '').strip() or request.GET.get('state', '').strip()
+    district_filter = request.GET.get('district_id', '').strip() or request.GET.get('district', '').strip()
+
+    if q:
+        q_filter = Q(user__full_name__icontains=q) | Q(user__email__icontains=q)
+        digits = ''.join(ch for ch in q if ch.isdigit())
+        if digits and ('jdg' in q.lower() or q.isdigit()):
+            q_filter |= Q(id=int(digits))
+        all_judges = all_judges.filter(q_filter)
+
+    selected_state_obj = None
+    if state_filter:
+        if state_filter.isdigit():
+            selected_state_obj = IndianState.objects.filter(id=int(state_filter), is_active=True).first()
+        else:
+            selected_state_obj = IndianState.objects.filter(name__iexact=state_filter, is_active=True).first()
+        if selected_state_obj:
+            all_judges = all_judges.filter(state=selected_state_obj)
+
+    if district_filter:
+        if district_filter.isdigit():
+            all_judges = all_judges.filter(district_ref_id=int(district_filter))
+        else:
+            all_judges = all_judges.filter(district__iexact=district_filter)
+
     pending_judges = all_judges.filter(approval_status=ApprovalStatus.PENDING)
     approved_judges = all_judges.filter(approval_status=ApprovalStatus.APPROVED)
     rejected_judges = all_judges.filter(approval_status=ApprovalStatus.REJECTED)
@@ -658,3 +717,215 @@ def judge_change_password(request):
     """
     messages.info(request, "Official credentials are provided directly by administration. Personal password modification is disabled.")
     return redirect('judge_portal')
+
+
+@role_required(RoleChoices.ADMIN, RoleChoices.CD)
+def interstate_judge_access(request):
+    """
+    Championship-Specific Inter-State Judge Access Management:
+    - CD or Admin can view and request external-state judges for a championship.
+    - Admin can approve, reject, or revoke requests.
+    """
+    from django.db.models import Q
+    from championships.models import Championship, IndianState
+    from .models import ChampionshipJudgeAccess, InterStateAccessStatus, ChampionshipJudgeAccessLog, AccessLogAction
+
+    championships = Championship.objects.select_related('state_ref').order_by('-id')
+    champ_id = request.GET.get('championship_id')
+    selected_champ = None
+    if champ_id and champ_id.isdigit():
+        selected_champ = championships.filter(id=int(champ_id)).first()
+    if not selected_champ:
+        selected_champ = get_active_championship(request) or championships.first()
+
+    requests_qs = ChampionshipJudgeAccess.objects.select_related(
+        'championship', 'championship__state_ref', 'judge', 'judge__user',
+        'judge__state', 'judge__district_ref', 'requested_by', 'decided_by'
+    )
+    if selected_champ:
+        requests_qs = requests_qs.filter(championship=selected_champ)
+
+    status_filter = request.GET.get('status', '').strip()
+    if status_filter in dict(InterStateAccessStatus.choices):
+        requests_qs = requests_qs.filter(status=status_filter)
+
+    q = request.GET.get('q', '').strip()
+    if q:
+        q_filter = Q(judge__user__full_name__icontains=q) | Q(judge__user__email__icontains=q)
+        digits = ''.join(ch for ch in q if ch.isdigit())
+        if digits and ('jdg' in q.lower() or q.isdigit()):
+            q_filter |= Q(judge__id=int(digits))
+        requests_qs = requests_qs.filter(q_filter)
+
+    # External approved judges eligible to be requested for selected_champ
+    external_judges = UniversalJudge.objects.none()
+    if selected_champ and selected_champ.state_ref_id:
+        external_judges = UniversalJudge.objects.select_related('user', 'state', 'district_ref').filter(
+            approval_status=ApprovalStatus.APPROVED,
+            state__isnull=False,
+        ).exclude(state_id=selected_champ.state_ref_id).order_by('user__full_name')
+
+    is_admin = request.user.is_superuser or (RoleChoices.ADMIN in get_user_roles_for_request(request))
+    return render(request, 'judges/interstate_access.html', {
+        'championships': championships,
+        'selected_champ': selected_champ,
+        'access_requests': requests_qs,
+        'external_judges': external_judges,
+        'status_choices': InterStateAccessStatus.choices,
+        'is_admin': is_admin,
+        'q': q,
+        'status_filter': status_filter,
+    })
+
+
+@role_required(RoleChoices.ADMIN, RoleChoices.CD)
+def request_interstate_judge(request):
+    from django.db import transaction
+    from django.utils import timezone
+    from championships.models import Championship
+    from .models import ChampionshipJudgeAccess, InterStateAccessStatus, ChampionshipJudgeAccessLog, AccessLogAction
+
+    if request.method != 'POST':
+        return redirect('interstate_judge_access')
+
+    champ_id = request.POST.get('championship_id', '').strip()
+    judge_id = request.POST.get('judge_id', '').strip()
+    reason = request.POST.get('reason', '').strip()
+
+    if not champ_id.isdigit() or not judge_id.isdigit():
+        messages.error(request, "Invalid championship or judge identifier.")
+        return redirect('interstate_judge_access')
+
+    champ = Championship.objects.select_related('state_ref').filter(id=int(champ_id)).first()
+    judge = UniversalJudge.objects.select_related('state', 'user').filter(id=int(judge_id)).first()
+    if not champ or not judge:
+        messages.error(request, "Championship or Judge not found.")
+        return redirect('interstate_judge_access')
+
+    if judge.approval_status != ApprovalStatus.APPROVED:
+        messages.error(request, "Only globally APPROVED judges can be requested for inter-state access.")
+        return redirect(f"{reverse('interstate_judge_access')}?championship_id={champ.id}")
+
+    if not judge.state_id or not champ.state_ref_id:
+        messages.error(request, "Both championship and judge must have a valid registered state.")
+        return redirect(f"{reverse('interstate_judge_access')}?championship_id={champ.id}")
+
+    if judge.state_id == champ.state_ref_id:
+        messages.info(request, f"{judge.judge_code} already belongs to {champ.state_ref.name} and is eligible by default.")
+        return redirect(f"{reverse('interstate_judge_access')}?championship_id={champ.id}")
+
+    with transaction.atomic():
+        existing = ChampionshipJudgeAccess.objects.select_for_update().filter(
+            championship=champ, judge=judge
+        ).first()
+        if existing:
+            if existing.status in (InterStateAccessStatus.PENDING, InterStateAccessStatus.APPROVED):
+                messages.warning(request, f"A {existing.get_status_display()} record already exists for {judge.judge_code}.")
+                return redirect(f"{reverse('interstate_judge_access')}?championship_id={champ.id}")
+            prev_status = existing.status
+            existing.status = InterStateAccessStatus.PENDING
+            existing.requested_by = request.user
+            existing.requested_at = timezone.now()
+            existing.reason = reason
+            existing.save()
+            ChampionshipJudgeAccessLog.objects.create(
+                access=existing,
+                action=AccessLogAction.REQUESTED,
+                previous_status=prev_status,
+                new_status=InterStateAccessStatus.PENDING,
+                performed_by=request.user,
+                remarks=reason,
+            )
+        else:
+            acc_obj = ChampionshipJudgeAccess.objects.create(
+                championship=champ,
+                judge=judge,
+                status=InterStateAccessStatus.PENDING,
+                requested_by=request.user,
+                reason=reason,
+            )
+            ChampionshipJudgeAccessLog.objects.create(
+                access=acc_obj,
+                action=AccessLogAction.REQUESTED,
+                previous_status='',
+                new_status=InterStateAccessStatus.PENDING,
+                performed_by=request.user,
+                remarks=reason,
+            )
+
+    messages.success(request, f"Inter-state access request submitted for {judge.judge_code}.")
+    return redirect(f"{reverse('interstate_judge_access')}?championship_id={champ.id}")
+
+
+@admin_required
+def decide_interstate_judge(request, access_id):
+    from django.db import transaction
+    from django.utils import timezone
+    from competition.models import JudgePanel
+    from .models import ChampionshipJudgeAccess, InterStateAccessStatus, ChampionshipJudgeAccessLog, AccessLogAction
+
+    if request.method != 'POST':
+        return redirect('interstate_judge_access')
+
+    action = request.POST.get('action', '').strip().lower()
+    remarks = request.POST.get('remarks', '').strip()
+
+    with transaction.atomic():
+        access = get_object_or_404(
+            ChampionshipJudgeAccess.objects.select_for_update().select_related('championship', 'judge', 'judge__user'),
+            id=access_id
+        )
+        prev_status = access.status
+        if action == 'approve':
+            if access.judge.approval_status != ApprovalStatus.APPROVED:
+                messages.error(request, "Cannot approve: judge's global status is not APPROVED.")
+                return redirect(f"{reverse('interstate_judge_access')}?championship_id={access.championship_id}")
+            access.status = InterStateAccessStatus.APPROVED
+            access.decided_by = request.user
+            access.decided_at = timezone.now()
+            access.decision_remarks = remarks
+            access.save()
+            ChampionshipJudgeAccessLog.objects.create(
+                access=access, action=AccessLogAction.APPROVED,
+                previous_status=prev_status, new_status=InterStateAccessStatus.APPROVED,
+                performed_by=request.user, remarks=remarks,
+            )
+            messages.success(request, f"Approved {access.judge.judge_code} for {access.championship.name}.")
+        elif action == 'reject':
+            access.status = InterStateAccessStatus.REJECTED
+            access.decided_by = request.user
+            access.decided_at = timezone.now()
+            access.decision_remarks = remarks
+            access.save()
+            ChampionshipJudgeAccessLog.objects.create(
+                access=access, action=AccessLogAction.REJECTED,
+                previous_status=prev_status, new_status=InterStateAccessStatus.REJECTED,
+                performed_by=request.user, remarks=remarks,
+            )
+            messages.info(request, f"Rejected {access.judge.judge_code} for {access.championship.name}.")
+        elif action == 'revoke':
+            existing_panels = JudgePanel.objects.filter(
+                championship=access.championship
+            ).filter(models_q_for_judge(access.judge.user)).count()
+            access.status = InterStateAccessStatus.REVOKED
+            access.decided_by = request.user
+            access.decided_at = timezone.now()
+            access.decision_remarks = remarks
+            access.save()
+            ChampionshipJudgeAccessLog.objects.create(
+                access=access, action=AccessLogAction.REVOKED,
+                previous_status=prev_status, new_status=InterStateAccessStatus.REVOKED,
+                performed_by=request.user, remarks=remarks,
+            )
+            if existing_panels > 0:
+                messages.warning(
+                    request,
+                    f"Revoked {access.judge.judge_code} for future assignments. "
+                    f"Warning: {existing_panels} existing panel assignment(s) and historical scores were preserved."
+                )
+            else:
+                messages.info(request, f"Revoked {access.judge.judge_code} for {access.championship.name}.")
+        else:
+            messages.error(request, "Invalid decision action.")
+
+    return redirect(f"{reverse('interstate_judge_access')}?championship_id={access.championship_id}")

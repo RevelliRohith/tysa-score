@@ -77,6 +77,16 @@ class Championship(models.Model):
     status = models.CharField(max_length=20, choices=ChampionshipStatus.choices, default=ChampionshipStatus.DRAFT)
     logo = models.ImageField(upload_to='championships/logos/', blank=True, null=True)
     header_snippet = models.ImageField(upload_to='championships/headers/', blank=True, null=True, help_text="Optional custom official header banner image")
+
+    def save(self, *args, **kwargs):
+        if self.state_ref_id:
+            self.state = self.state_ref.name
+        elif self.state:
+            matched = IndianState.objects.filter(name__iexact=self.state.strip(), is_active=True).first()
+            if matched:
+                self.state_ref = matched
+                self.state = matched.name
+        super().save(*args, **kwargs)
     
     # Authorized Signatories for Master Rolls and Results
     master_roll_signatory_1 = models.CharField(max_length=150, default="Competition Director", blank=True)

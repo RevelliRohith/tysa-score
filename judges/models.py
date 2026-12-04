@@ -32,6 +32,8 @@ class UniversalJudge(models.Model):
     certification_authority = models.CharField(max_length=150, default="Yogasana Bharat / TYSA")
     certificate_number = models.CharField(max_length=100, blank=True)
     experience_years = models.PositiveIntegerField(default=1)
+    state = models.ForeignKey('championships.IndianState', on_delete=models.SET_NULL, null=True, blank=True, related_name='judges')
+    district_ref = models.ForeignKey('championships.IndianDistrict', on_delete=models.SET_NULL, null=True, blank=True, related_name='judges')
     district = models.CharField(max_length=100)
     approval_status = models.CharField(max_length=20, choices=ApprovalStatus.choices, default=ApprovalStatus.PENDING)
     
@@ -50,6 +52,13 @@ class UniversalJudge(models.Model):
 
     def __str__(self):
         return f"{self.user.full_name or self.user.email} - {self.get_certification_level_display()} [{self.approval_status}]"
+
+    def save(self, *args, **kwargs):
+        if self.district_ref_id:
+            self.district = self.district_ref.name
+            if not self.state_id:
+                self.state_id = self.district_ref.state_id
+        super().save(*args, **kwargs)
 
     @property
     def judge_code(self):
@@ -179,3 +188,85 @@ class JudgeCredential(models.Model):
         return new_plain_pwd
 
     generate_provided_password = generate_new_temporary_password
+
+
+class InterStateAccessStatus(models.TextChoices):
+    PENDING = 'PENDING', 'Pending Approval'
+    APPROVED = 'APPROVED', 'Approved'
+    REJECTED = 'REJECTED', 'Rejected'
+    REVOKED = 'REVOKED', 'Revoked'
+
+
+class ChampionshipJudgeAccess(models.Model):
+    """
+    Championship-specific inter-state judge eligibility & approval record.
+    Same-state APPROVED judges are eligible by default; external-state judges
+    require an APPROVED record here for the specific championship.
+    """
+    championship = models.ForeignKey('championships.Championship', on_delete=models.CASCADE, related_name='interstate_judge_access')
+    judge = models.ForeignKey(UniversalJudge, on_delete=models.CASCADE, related_name='championship_access_requests')
+    status = models.CharField(max_length=20, choices=InterStateAccessStatus.choices, default=InterStateAccessStatus.PENDING)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='requested_judge_access')
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='decided_judge_access')
+    requested_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    reason = models.TextField(blank=True)
+    decision_remarks = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['championship', 'judge'], name='unique_champ_judge_access'),
+        ]
+        ordering = ['-updated_at']
+
+    def __str__(self):
+        return f"{self.judge.judge_code} -> {self.championship.code} [{self.status}]"
+
+
+class AccessLogAction(models.TextChoices):
+    REQUESTED = 'REQUESTED', 'Requested'
+    APPROVED = 'APPROVED', 'Approved'
+    REJECTED = 'REJECTED', 'Rejected'
+    REVOKED = 'REVOKED', 'Revoked'
+
+
+class ChampionshipJudgeAccessLog(models.Model):
+    """Immutable audit log of every lifecycle event on ChampionshipJudgeAccess."""
+    access = models.ForeignKey(ChampionshipJudgeAccess, on_delete=models.CASCADE, related_name='logs')
+    action = models.CharField(max_length=20, choices=AccessLogAction.choices)
+    previous_status = models.CharField(max_length=20, blank=True)
+    new_status = models.CharField(max_length=20)
+    performed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+    remarks = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-timestamp', '-id']
+
+    def __str__(self):
+        return f"{self.access_id}: {self.action} ({self.previous_status} -> {self.new_status})"
+
+
+def is_judge_eligible_for_championship(judge, championship):
+    """
+    Determines whether a UniversalJudge is eligible for a given Championship.
+    - Judge must be globally APPROVED and have a known state.
+    - Championship must have an active state_ref.
+    - Same-state judges are eligible by default.
+    - External-state judges require an APPROVED ChampionshipJudgeAccess for that championship.
+    """
+    if not judge or not championship:
+        return False
+    if judge.approval_status != ApprovalStatus.APPROVED:
+        return False
+    if not judge.state_id or not championship.state_ref_id:
+        return False
+    if judge.state_id == championship.state_ref_id:
+        return True
+    return ChampionshipJudgeAccess.objects.filter(
+        championship=championship,
+        judge=judge,
+        status=InterStateAccessStatus.APPROVED,
+    ).exists()

@@ -977,7 +977,22 @@ def panel_assignments(request):
     gender = request.GET.get('gender', 'M')
     round_type = request.GET.get('round_type', 'PRELIMINARY')
 
-    approved_judges = UniversalJudge.objects.filter(approval_status=ApprovalStatus.APPROVED).select_related('user').order_by('district', 'user__full_name')
+    from django.db.models import Q
+    from judges.models import ChampionshipJudgeAccess, InterStateAccessStatus, is_judge_eligible_for_championship
+
+    if championship and championship.state_ref_id:
+        ext_approved_ids = ChampionshipJudgeAccess.objects.filter(
+            championship=championship,
+            status=InterStateAccessStatus.APPROVED,
+        ).values_list('judge_id', flat=True)
+        approved_judges = UniversalJudge.objects.filter(
+            approval_status=ApprovalStatus.APPROVED,
+            state__isnull=False,
+        ).filter(
+            Q(state_id=championship.state_ref_id) | Q(id__in=ext_approved_ids)
+        ).select_related('user', 'state', 'district_ref').order_by('district', 'user__full_name')
+    else:
+        approved_judges = UniversalJudge.objects.none()
 
     # Find or auto-create panel for this specific event / category / gender / round
     current_panel = None
@@ -1100,6 +1115,24 @@ def panel_assignments(request):
 
         if busy_conflicts:
             for err in busy_conflicts:
+                messages.error(request, err)
+            return redirect(redirect_url)
+
+        # 3. Championship state & inter-state eligibility check
+        eligibility_errors = []
+        for field, uid in seat_values.items():
+            if uid:
+                j_prof = UniversalJudge.objects.select_related('user', 'state').filter(user_id=uid).first()
+                if not is_judge_eligible_for_championship(j_prof, championship):
+                    seat_label = JudgePanel.SEAT_LABELS.get(field, field)
+                    j_name = j_prof.user.full_name if (j_prof and j_prof.user.full_name) else f"User #{uid}"
+                    eligibility_errors.append(
+                        f"Ineligible judge for {seat_label}: {j_name} is not eligible for {championship.name} "
+                        f"(must be globally APPROVED and registered in {championship.state_ref.name if championship.state_ref else championship.state} or have APPROVED inter-state access)."
+                    )
+
+        if eligibility_errors:
+            for err in eligibility_errors:
                 messages.error(request, err)
             return redirect(redirect_url)
 

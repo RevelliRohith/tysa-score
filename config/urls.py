@@ -87,6 +87,9 @@ urlpatterns = [
     path('judges/credentials/<int:judge_id>/reset/', judge_views.judge_credential_reset, name='judge_credential_reset'),
     path('judges/credentials/<int:judge_id>/delivery/', judge_views.judge_credential_delivery, name='judge_credential_delivery'),
     path('judges/set-password/', judge_views.judge_change_password, name='judge_change_password'),
+    path('judges/interstate-access/', judge_views.interstate_judge_access, name='interstate_judge_access'),
+    path('judges/interstate-access/request/', judge_views.request_interstate_judge, name='request_interstate_judge'),
+    path('judges/interstate-access/<int:access_id>/decide/', judge_views.decide_interstate_judge, name='decide_interstate_judge'),
 
     # District & Venue
     path('district/approvals/', reg_views.district_approvals, name='district_approvals'),

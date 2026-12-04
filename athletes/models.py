@@ -25,6 +25,8 @@ class Athlete(models.Model):
     dob = models.DateField(verbose_name="Date of Birth")
     gender = models.CharField(max_length=10, choices=[('M', 'Male'), ('F', 'Female')])
     guardian_name = models.CharField(max_length=150, verbose_name="Father / Guardian Name")
+    state = models.ForeignKey('championships.IndianState', on_delete=models.SET_NULL, null=True, blank=True, related_name='athletes')
+    district_ref = models.ForeignKey('championships.IndianDistrict', on_delete=models.SET_NULL, null=True, blank=True, related_name='athletes')
     district = models.CharField(max_length=100)
     mobile = models.CharField(max_length=20)
     email = models.EmailField(blank=True)
@@ -40,6 +42,13 @@ class Athlete(models.Model):
 
     def __str__(self):
         return f"{self.full_name} ({self.public_athlete_id}) - {self.district}"
+
+    def save(self, *args, **kwargs):
+        if self.district_ref_id:
+            self.district = self.district_ref.name
+            if not self.state_id:
+                self.state_id = self.district_ref.state_id
+        super().save(*args, **kwargs)
 
     @property
     def full_name(self):
